@@ -1,0 +1,174 @@
+/* Job Track Pro — Design Tokens
+ * Single source of truth for colors, typography, spacing, radii, and elevation.
+ */
+
+:root {
+  /* Surfaces */
+  --bg-app: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f1f5f9;
+
+  /* Text */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  /* Borders */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* Brand & Semantic Colors */
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-subtle: #eef2ff;
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
+  --color-danger-subtle: #fef2f2;
+  --color-success: #059669;
+  --color-success-subtle: #ecfdf5;
+  --color-warning: #d97706;
+  --color-warning-subtle: #fffbeb;
+
+  /* Focus Ring */
+  --focus-ring: 0 0 0 3px rgba(79, 70, 229, 0.18);
+
+  /* Status Badge Tokens (WCAG AA compliant) */
+  --status-saved-bg: #f1f5f9;
+  --status-saved-fg: #334155;
+  --status-applied-bg: #eff6ff;
+  --status-applied-fg: #1d4ed8;
+  --status-interviewing-bg: #fef3c7;
+  --status-interviewing-fg: #92400e;
+  --status-offer-bg: #ecfdf5;
+  --status-offer-fg: #047857;
+  --status-rejected-bg: #fef2f2;
+  --status-rejected-fg: #b91c1c;
+  --status-withdrawn-bg: #f3f4f6;
+  --status-withdrawn-fg: #4b5563;
+
+  /* Interview Status Tokens (WCAG AA compliant) */
+  --interview-upcoming-bg: #eff6ff;
+  --interview-upcoming-fg: #1d4ed8;
+  --interview-completed-bg: #ecfdf5;
+  --interview-completed-fg: #047857;
+  --interview-missed-bg: #fef2f2;
+  --interview-missed-fg: #b91c1c;
+  --interview-cancelled-bg: #f3f4f6;
+  --interview-cancelled-fg: #4b5563;
+
+  /* Phase 2: Reminder & Notification Tokens (WCAG AA compliant) */
+  --reminder-pending-bg: #fef3c7;
+  --reminder-pending-fg: #92400e;
+  --reminder-triggered-bg: #eff6ff;
+  --reminder-triggered-fg: #1d4ed8;
+  --reminder-completed-bg: #ecfdf5;
+  --reminder-completed-fg: #047857;
+  --reminder-cancelled-bg: #f3f4f6;
+  --reminder-cancelled-fg: #4b5563;
+  --notification-badge-bg: #dc2626;
+  --notification-unread-bg: #eef2ff;
+  --notification-unread-hover-bg: #e0e7ff;
+
+  /* Phase 3: Document Library Tokens (WCAG AA compliant) */
+  --doc-resume-bg: #eef2ff;
+  --doc-resume-fg: #3730a3;
+  --doc-cover-bg: #f0fdfa;
+  --doc-cover-fg: #0f766e;
+  --doc-default-bg: #ecfdf5;
+  --doc-default-fg: #047857;
+  --doc-dropzone-bg: #f8fafc;
+  --doc-dropzone-border: #cbd5e1;
+  --doc-dropzone-hover-bg: #eef2ff;
+
+  /* Phase 4: Recruiter CRM Status Tokens (WCAG AA compliant) */
+  --contact-active-bg: #ecfdf5;
+  --contact-active-fg: #047857;
+  --contact-waiting-bg: #fef3c7;
+  --contact-waiting-fg: #92400e;
+  --contact-intouch-bg: #eff6ff;
+  --contact-intouch-fg: #1d4ed8;
+  --contact-cold-bg: #f1f5f9;
+  --contact-cold-fg: #475569;
+  --contact-archived-bg: #f3f4f6;
+  --contact-archived-fg: #4b5563;
+
+  /* Phase 5: Admin RBAC & Account Status Tokens (WCAG AA compliant) */
+  --role-admin-bg: #eef2ff;
+  --role-admin-fg: #3730a3;
+  --role-candidate-bg: #f1f5f9;
+  --role-candidate-fg: #334155;
+  --account-active-bg: #ecfdf5;
+  --account-active-fg: #047857;
+  --account-suspended-bg: #fef2f2;
+  --account-suspended-fg: #b91c1c;
+
+  /* Chart Palette */
+  --chart-1: #4f46e5;
+  --chart-2: #0ea5e9;
+  --chart-3: #d97706;
+  --chart-4: #059669;
+  --chart-5: #e11d48;
+  --chart-6: #64748b;
+
+  /* Typography */
+  --font-display: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Nocturne Iridescent Glass Design Palette */
+  --color-bg-page: #07060A;
+  --color-surface-plum: #2A0A33;
+  --color-violet: #6B2FD6;
+  --color-magenta: #B64BC8;
+  --color-lilac: #EBC3F0;
+  --color-electric-blue: #2F7BFF;
+  --color-cyan: #5CE1FF;
+  --color-orange: #FF8A3D;
+  --color-noir-text: #FFFFFF;
+  --color-noir-text-secondary: rgba(255, 255, 255, 0.6);
+  --color-glass-surface: rgba(255, 255, 255, 0.06);
+  --color-glass-border: rgba(255, 224, 240, 0.16);
+  --color-glass-highlight: rgba(255, 255, 255, 0.12);
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+
+  /* Spacing Scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-7: 1.75rem;
+  --space-8: 2rem;
+  --space-9: 2.25rem;
+  --space-10: 2.5rem;
+  --space-11: 2.75rem;
+  --space-12: 3rem;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07), 0 2px 4px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 16px 32px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.06);
+
+  /* Layout Dimensions */
+  --sidebar-width: 256px;
+  --topbar-height: 64px;
+  --container-max: 1360px;
+
+  /* Motion */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}

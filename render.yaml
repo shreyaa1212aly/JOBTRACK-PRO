@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: job-track-pro
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm run start:presentation
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.13.1
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: DB_PATH
+        value: ./data/jobtrack.db
+      - key: UPLOAD_DIR
+        value: ./data/uploads
+      - key: EMAIL_ENABLED
+        value: "false"
+      - key: REMINDER_SCHEDULER_ENABLED
+        value: "true"
