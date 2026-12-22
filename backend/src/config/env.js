@@ -48,6 +48,7 @@ function resolveUploadDir(rawPath) {
 }
 
 export const env = Object.freeze({
+  host: process.env.HOST?.trim() || '0.0.0.0',
   port: Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 4000,
   nodeEnv,
   jwtSecret: rawJwtSecret || 'dev-only-jobtrack-jwt-secret-change-in-production',

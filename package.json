@@ -7,8 +7,9 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "install:backend": "npm --prefix backend install",
-    "install:frontend": "npm --prefix frontend install",
+    "install:backend": "npm --prefix backend ci",
+    "install:backend:prod": "npm --prefix backend ci --omit=dev",
+    "install:frontend": "npm --prefix frontend ci --include=dev",
     "install:all": "npm run install:backend && npm run install:frontend",
     "build": "npm run install:all && npm run build:frontend",
     "start": "npm run db:init && npm run start:backend",

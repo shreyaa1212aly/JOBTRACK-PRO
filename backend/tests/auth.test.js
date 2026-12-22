@@ -238,5 +238,36 @@ describe('Auth & Health API (/api/health, /api/auth)', () => {
     assert.equal(logoutRes.status, 200);
     assert.equal(logoutRes.body.message, 'Logged out successfully');
   });
+
+  it('normalizes trailing slashes in CORS_ORIGIN, exposes Content-Disposition, and blocks wildcard with credentials', async () => {
+    const multiOriginApp = createApp({
+      db,
+      corsOrigin: 'https://job-track-pro.vercel.app/, https://preview.vercel.app',
+    });
+
+    const allowedRes = await request(multiOriginApp)
+      .get('/api/health')
+      .set('Origin', 'https://job-track-pro.vercel.app');
+    assert.equal(allowedRes.status, 200);
+    assert.equal(
+      allowedRes.headers['access-control-allow-origin'],
+      'https://job-track-pro.vercel.app'
+    );
+    assert.equal(allowedRes.headers['access-control-allow-credentials'], 'true');
+    assert.equal(allowedRes.headers['access-control-expose-headers'], 'Content-Disposition');
+
+    const disallowedRes = await request(multiOriginApp)
+      .get('/api/health')
+      .set('Origin', 'https://evil.example.com');
+    assert.equal(disallowedRes.status, 200);
+    assert.equal(disallowedRes.headers['access-control-allow-origin'], undefined);
+
+    const wildcardApp = createApp({ db, corsOrigin: '*' });
+    const wildcardRes = await request(wildcardApp)
+      .get('/api/health')
+      .set('Origin', 'https://any.example.com');
+    assert.equal(wildcardRes.status, 200);
+    assert.equal(wildcardRes.headers['access-control-allow-origin'], undefined);
+  });
 });
 

@@ -3,7 +3,7 @@ services:
     name: job-track-pro
     runtime: node
     plan: free
-    buildCommand: npm run build
+    buildCommand: npm --prefix backend ci --omit=dev
     startCommand: npm run start:presentation
     healthCheckPath: /api/health
     envVars:
@@ -12,7 +12,9 @@ services:
       - key: NODE_VERSION
         value: 24.13.1
       - key: SERVE_FRONTEND
-        value: "true"
+        value: "false"
+      - key: CORS_ORIGIN
+        value: https://jobtrackpro-xi.vercel.app
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN

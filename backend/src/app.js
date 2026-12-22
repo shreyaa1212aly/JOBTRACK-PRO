@@ -18,7 +18,7 @@ import contactRoutes from './routes/contactRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import exportRoutes from './routes/exportRoutes.js';
 
-export function createApp({ db, uploadDir } = {}) {
+export function createApp({ db, uploadDir, corsOrigin = env.corsOrigin } = {}) {
   const app = express();
   const database = db || getDb(env.dbPath);
 
@@ -36,15 +36,17 @@ export function createApp({ db, uploadDir } = {}) {
     })
   );
 
-  const allowedOrigins = env.corsOrigin
+  // Strip trailing slashes and disallow wildcard '*' because credentials: true is enabled.
+  const allowedOrigins = String(corsOrigin || '')
     .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter((origin) => Boolean(origin) && origin !== '*');
 
   app.use(
     cors({
-      origin: allowedOrigins.length <= 1 ? allowedOrigins[0] || false : allowedOrigins,
+      origin: allowedOrigins.length === 0 ? false : allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
       credentials: true,
+      exposedHeaders: ['Content-Disposition'],
     })
   );
 

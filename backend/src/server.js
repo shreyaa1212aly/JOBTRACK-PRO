@@ -10,8 +10,8 @@ import {
 const db = initDatabase(env.dbPath);
 const app = createApp({ db });
 
-const server = app.listen(env.port, () => {
-  console.log(`Job Track Pro API listening on http://localhost:${env.port} (${env.nodeEnv})`);
+const server = app.listen(env.port, env.host, () => {
+  console.log(`Job Track Pro API listening on http://${env.host}:${env.port} (${env.nodeEnv})`);
   if (env.reminderSchedulerEnabled) {
     startReminderScheduler(db);
   }
