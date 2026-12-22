@@ -1,5 +1,5 @@
 const TOKEN_STORAGE_KEY = 'jobtrack_token';
-const API_BASE = (import.meta?.env?.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 
 let unauthorizedHandler = null;
 
