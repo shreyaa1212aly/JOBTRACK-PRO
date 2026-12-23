@@ -1,4 +1,5 @@
 import React from 'react';
+import { GlowCard } from '../common/GlowCard.jsx';
 
 const MONTH_NAMES = [
   'Jan',
@@ -90,7 +91,10 @@ export function ApplicationTrendsChart({
   const barGap = 4;
 
   return (
-    <section
+    <GlowCard
+      as="section"
+      tilt={false}
+      delayIndex={3}
       className="card"
       aria-label="Application trends and recent activity"
       aria-busy={loading ? 'true' : 'false'}
@@ -308,6 +312,6 @@ export function ApplicationTrendsChart({
           )}
         </div>
       )}
-    </section>
+    </GlowCard>
   );
 }

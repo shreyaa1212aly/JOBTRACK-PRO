@@ -1,4 +1,5 @@
 import React from 'react';
+import { GlowCard } from '../common/GlowCard.jsx';
 
 const EMPTY_SUMMARY = {
   totalApplications: 0,
@@ -81,16 +82,18 @@ export function AnalyticsMetricsGrid({ summary, loading = false }) {
       aria-label="Application analytics summary metrics"
       aria-busy={loading ? 'true' : 'false'}
     >
-      {cards.map((card) => (
-        <article
+      {cards.map((card, index) => (
+        <GlowCard
+          as="article"
           key={card.id}
           className="kpi-card"
+          delayIndex={index}
           style={{ borderTop: `3px solid ${card.accent}` }}
         >
           <span className="kpi-label">{card.label}</span>
           <span className="kpi-value">{card.value}</span>
           <span className="kpi-meta">{card.meta}</span>
-        </article>
+        </GlowCard>
       ))}
     </section>
   );

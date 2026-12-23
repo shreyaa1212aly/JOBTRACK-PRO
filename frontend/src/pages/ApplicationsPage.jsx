@@ -7,8 +7,10 @@ import { ApplicationTable } from '../components/applications/ApplicationTable.js
 import { EmptyState, ErrorBanner, LoadingState } from '../components/common/EmptyState.jsx';
 import { Modal } from '../components/common/Modal.jsx';
 import { APPLICATION_STATUSES, WORK_MODES } from '../components/common/StatusBadge.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 
 export function ApplicationsPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [applications, setApplications] = useState([]);
@@ -99,6 +101,8 @@ export function ApplicationsPage() {
   const handleSave = async (payload) => {
     setSaving(true);
     setSaveError(null);
+    const isEditing = Boolean(editingApp);
+    const toastId = toast.loading(isEditing ? 'Updating application...' : 'Adding application...');
     try {
       if (editingApp) {
         await applicationsApi.update(editingApp.id, payload);
@@ -107,9 +111,17 @@ export function ApplicationsPage() {
       }
       setFormModalOpen(false);
       setEditingApp(null);
+      toast.update(toastId, {
+        type: 'success',
+        message: isEditing ? 'Application updated' : 'Application added successfully',
+      });
       await fetchApplications();
     } catch (err) {
       setSaveError(err);
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Unable to save application',
+      });
     } finally {
       setSaving(false);
     }
@@ -118,11 +130,21 @@ export function ApplicationsPage() {
   const handleStatusChange = async (id, nextStatus) => {
     setUpdatingId(id);
     setError('');
+    const toastId = toast.loading('Updating application status...');
     try {
       await applicationsApi.updateStatus(id, { status: nextStatus });
+      toast.update(toastId, {
+        type: 'success',
+        message: 'Application status updated',
+        detail: `Moved to ${nextStatus}`,
+      });
       await fetchApplications();
     } catch (err) {
       setError(err.message || 'Failed to update status');
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Failed to update status',
+      });
     } finally {
       setUpdatingId(null);
     }
@@ -135,9 +157,11 @@ export function ApplicationsPage() {
     try {
       await applicationsApi.remove(deletingApp.id);
       setDeletingApp(null);
+      toast.success('Application deleted');
       await fetchApplications();
     } catch (err) {
       setError(err.message || 'Failed to delete application');
+      toast.error(err?.message || 'Failed to delete application');
     } finally {
       setDeleting(false);
     }

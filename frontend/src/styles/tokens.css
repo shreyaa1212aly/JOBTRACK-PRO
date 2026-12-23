@@ -1,114 +1,117 @@
-/* Job Track Pro — Design Tokens
+/* Job Track Pro — Design Tokens (Dark Nocturne Glassmorphism)
  * Single source of truth for colors, typography, spacing, radii, and elevation.
  */
 
 :root {
+  color-scheme: dark;
+
   /* Surfaces */
-  --bg-app: #f8fafc;
-  --bg-surface: #ffffff;
-  --bg-surface-muted: #f1f5f9;
+  --bg-app: #07060a;
+  --bg-surface: rgba(17, 15, 27, 0.78);
+  --bg-surface-solid: #110f1b;
+  --bg-surface-muted: rgba(255, 255, 255, 0.055);
 
   /* Text */
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
 
   /* Borders */
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border-subtle: rgba(255, 224, 240, 0.11);
+  --border-strong: rgba(235, 195, 240, 0.24);
 
   /* Brand & Semantic Colors */
-  --color-primary: #4f46e5;
-  --color-primary-hover: #4338ca;
-  --color-primary-subtle: #eef2ff;
-  --color-danger: #dc2626;
-  --color-danger-hover: #b91c1c;
-  --color-danger-subtle: #fef2f2;
-  --color-success: #059669;
-  --color-success-subtle: #ecfdf5;
-  --color-warning: #d97706;
-  --color-warning-subtle: #fffbeb;
+  --color-primary: #8b5cf6;
+  --color-primary-hover: #7c3aed;
+  --color-primary-subtle: rgba(139, 92, 246, 0.18);
+  --color-danger: #f43f5e;
+  --color-danger-hover: #e11d48;
+  --color-danger-subtle: rgba(244, 63, 94, 0.16);
+  --color-success: #10b981;
+  --color-success-subtle: rgba(16, 185, 129, 0.16);
+  --color-warning: #f59e0b;
+  --color-warning-subtle: rgba(245, 158, 11, 0.16);
 
   /* Focus Ring */
-  --focus-ring: 0 0 0 3px rgba(79, 70, 229, 0.18);
+  --focus-ring: 0 0 0 3px rgba(92, 225, 255, 0.26);
 
-  /* Status Badge Tokens (WCAG AA compliant) */
-  --status-saved-bg: #f1f5f9;
-  --status-saved-fg: #334155;
-  --status-applied-bg: #eff6ff;
-  --status-applied-fg: #1d4ed8;
-  --status-interviewing-bg: #fef3c7;
-  --status-interviewing-fg: #92400e;
-  --status-offer-bg: #ecfdf5;
-  --status-offer-fg: #047857;
-  --status-rejected-bg: #fef2f2;
-  --status-rejected-fg: #b91c1c;
-  --status-withdrawn-bg: #f3f4f6;
-  --status-withdrawn-fg: #4b5563;
+  /* Status Badge Tokens (WCAG AA compliant on dark surfaces) */
+  --status-saved-bg: rgba(148, 163, 184, 0.16);
+  --status-saved-fg: #e2e8f0;
+  --status-applied-bg: rgba(47, 123, 255, 0.2);
+  --status-applied-fg: #93c5fd;
+  --status-interviewing-bg: rgba(245, 158, 11, 0.2);
+  --status-interviewing-fg: #fcd34d;
+  --status-offer-bg: rgba(16, 185, 129, 0.2);
+  --status-offer-fg: #6ee7b7;
+  --status-rejected-bg: rgba(244, 63, 94, 0.2);
+  --status-rejected-fg: #fda4af;
+  --status-withdrawn-bg: rgba(148, 163, 184, 0.14);
+  --status-withdrawn-fg: #cbd5e1;
 
-  /* Interview Status Tokens (WCAG AA compliant) */
-  --interview-upcoming-bg: #eff6ff;
-  --interview-upcoming-fg: #1d4ed8;
-  --interview-completed-bg: #ecfdf5;
-  --interview-completed-fg: #047857;
-  --interview-missed-bg: #fef2f2;
-  --interview-missed-fg: #b91c1c;
-  --interview-cancelled-bg: #f3f4f6;
-  --interview-cancelled-fg: #4b5563;
+  /* Interview Status Tokens (WCAG AA compliant on dark surfaces) */
+  --interview-upcoming-bg: rgba(92, 225, 255, 0.16);
+  --interview-upcoming-fg: #7dd3fc;
+  --interview-completed-bg: rgba(16, 185, 129, 0.18);
+  --interview-completed-fg: #6ee7b7;
+  --interview-missed-bg: rgba(244, 63, 94, 0.18);
+  --interview-missed-fg: #fda4af;
+  --interview-cancelled-bg: rgba(148, 163, 184, 0.14);
+  --interview-cancelled-fg: #cbd5e1;
 
-  /* Phase 2: Reminder & Notification Tokens (WCAG AA compliant) */
-  --reminder-pending-bg: #fef3c7;
-  --reminder-pending-fg: #92400e;
-  --reminder-triggered-bg: #eff6ff;
-  --reminder-triggered-fg: #1d4ed8;
-  --reminder-completed-bg: #ecfdf5;
-  --reminder-completed-fg: #047857;
-  --reminder-cancelled-bg: #f3f4f6;
-  --reminder-cancelled-fg: #4b5563;
-  --notification-badge-bg: #dc2626;
-  --notification-unread-bg: #eef2ff;
-  --notification-unread-hover-bg: #e0e7ff;
+  /* Phase 2: Reminder & Notification Tokens (WCAG AA compliant on dark surfaces) */
+  --reminder-pending-bg: rgba(245, 158, 11, 0.18);
+  --reminder-pending-fg: #fcd34d;
+  --reminder-triggered-bg: rgba(47, 123, 255, 0.2);
+  --reminder-triggered-fg: #93c5fd;
+  --reminder-completed-bg: rgba(16, 185, 129, 0.18);
+  --reminder-completed-fg: #6ee7b7;
+  --reminder-cancelled-bg: rgba(148, 163, 184, 0.14);
+  --reminder-cancelled-fg: #cbd5e1;
+  --notification-badge-bg: #f43f5e;
+  --notification-unread-bg: rgba(139, 92, 246, 0.14);
+  --notification-unread-hover-bg: rgba(139, 92, 246, 0.22);
 
-  /* Phase 3: Document Library Tokens (WCAG AA compliant) */
-  --doc-resume-bg: #eef2ff;
-  --doc-resume-fg: #3730a3;
-  --doc-cover-bg: #f0fdfa;
-  --doc-cover-fg: #0f766e;
-  --doc-default-bg: #ecfdf5;
-  --doc-default-fg: #047857;
-  --doc-dropzone-bg: #f8fafc;
-  --doc-dropzone-border: #cbd5e1;
-  --doc-dropzone-hover-bg: #eef2ff;
+  /* Phase 3: Document Library Tokens (WCAG AA compliant on dark surfaces) */
+  --doc-resume-bg: rgba(139, 92, 246, 0.2);
+  --doc-resume-fg: #ddd6fe;
+  --doc-cover-bg: rgba(92, 225, 255, 0.16);
+  --doc-cover-fg: #67e8f9;
+  --doc-default-bg: rgba(16, 185, 129, 0.18);
+  --doc-default-fg: #6ee7b7;
+  --doc-dropzone-bg: rgba(255, 255, 255, 0.03);
+  --doc-dropzone-border: rgba(235, 195, 240, 0.26);
+  --doc-dropzone-hover-bg: rgba(139, 92, 246, 0.12);
 
-  /* Phase 4: Recruiter CRM Status Tokens (WCAG AA compliant) */
-  --contact-active-bg: #ecfdf5;
-  --contact-active-fg: #047857;
-  --contact-waiting-bg: #fef3c7;
-  --contact-waiting-fg: #92400e;
-  --contact-intouch-bg: #eff6ff;
-  --contact-intouch-fg: #1d4ed8;
-  --contact-cold-bg: #f1f5f9;
-  --contact-cold-fg: #475569;
-  --contact-archived-bg: #f3f4f6;
-  --contact-archived-fg: #4b5563;
+  /* Phase 4: Recruiter CRM Status Tokens (WCAG AA compliant on dark surfaces) */
+  --contact-active-bg: rgba(16, 185, 129, 0.18);
+  --contact-active-fg: #6ee7b7;
+  --contact-waiting-bg: rgba(245, 158, 11, 0.18);
+  --contact-waiting-fg: #fcd34d;
+  --contact-intouch-bg: rgba(47, 123, 255, 0.2);
+  --contact-intouch-fg: #93c5fd;
+  --contact-cold-bg: rgba(148, 163, 184, 0.16);
+  --contact-cold-fg: #cbd5e1;
+  --contact-archived-bg: rgba(148, 163, 184, 0.12);
+  --contact-archived-fg: #94a3b8;
 
-  /* Phase 5: Admin RBAC & Account Status Tokens (WCAG AA compliant) */
-  --role-admin-bg: #eef2ff;
-  --role-admin-fg: #3730a3;
-  --role-candidate-bg: #f1f5f9;
-  --role-candidate-fg: #334155;
-  --account-active-bg: #ecfdf5;
-  --account-active-fg: #047857;
-  --account-suspended-bg: #fef2f2;
-  --account-suspended-fg: #b91c1c;
+  /* Phase 5: Admin RBAC & Account Status Tokens (WCAG AA compliant on dark surfaces) */
+  --role-admin-bg: rgba(182, 75, 200, 0.22);
+  --role-admin-fg: #f5d0fe;
+  --role-candidate-bg: rgba(148, 163, 184, 0.16);
+  --role-candidate-fg: #e2e8f0;
+  --account-active-bg: rgba(16, 185, 129, 0.18);
+  --account-active-fg: #6ee7b7;
+  --account-suspended-bg: rgba(244, 63, 94, 0.18);
+  --account-suspended-fg: #fda4af;
 
   /* Chart Palette */
-  --chart-1: #4f46e5;
-  --chart-2: #0ea5e9;
-  --chart-3: #d97706;
-  --chart-4: #059669;
-  --chart-5: #e11d48;
-  --chart-6: #64748b;
+  --chart-1: #818cf8;
+  --chart-2: #5ce1ff;
+  --chart-3: #fbbf24;
+  --chart-4: #34d399;
+  --chart-5: #fb7185;
+  --chart-6: #94a3b8;
 
   /* Typography */
   --font-display: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -116,16 +119,16 @@
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Nocturne Iridescent Glass Design Palette */
-  --color-bg-page: #07060A;
-  --color-surface-plum: #2A0A33;
-  --color-violet: #6B2FD6;
-  --color-magenta: #B64BC8;
-  --color-lilac: #EBC3F0;
-  --color-electric-blue: #2F7BFF;
-  --color-cyan: #5CE1FF;
-  --color-orange: #FF8A3D;
-  --color-noir-text: #FFFFFF;
-  --color-noir-text-secondary: rgba(255, 255, 255, 0.6);
+  --color-bg-page: #07060a;
+  --color-surface-plum: #2a0a33;
+  --color-violet: #6b2fd6;
+  --color-magenta: #b64bc8;
+  --color-lilac: #ebc3f0;
+  --color-electric-blue: #2f7bff;
+  --color-cyan: #5ce1ff;
+  --color-orange: #ff8a3d;
+  --color-noir-text: #ffffff;
+  --color-noir-text-secondary: rgba(255, 255, 255, 0.68);
   --color-glass-surface: rgba(255, 255, 255, 0.06);
   --color-glass-border: rgba(255, 224, 240, 0.16);
   --color-glass-highlight: rgba(255, 255, 255, 0.12);
@@ -153,15 +156,15 @@
   --space-12: 3rem;
 
   /* Radii */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
   --radius-full: 9999px;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07), 0 2px 4px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 16px 32px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.5), 0 0 24px rgba(107, 47, 214, 0.14);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 40px rgba(107, 47, 214, 0.2);
 
   /* Layout Dimensions */
   --sidebar-width: 256px;
@@ -170,5 +173,5 @@
 
   /* Motion */
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }

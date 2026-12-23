@@ -339,6 +339,9 @@ export function ApplicationDetailPage() {
         </div>
 
         <div className="page-actions">
+          <Link to={`/copilot?applicationId=${application.id}`} className="btn btn-primary btn-sm">
+            Ask Copilot
+          </Link>
           <button
             type="button"
             className="btn btn-secondary"

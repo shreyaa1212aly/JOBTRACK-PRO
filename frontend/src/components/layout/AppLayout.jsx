@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { to: '/documents', label: 'Documents' },
   { to: '/notifications', label: 'Notifications' },
   { to: '/analytics', label: 'Analytics' },
+  { to: '/copilot', label: 'Career Copilot' },
   { to: '/profile', label: 'Profile' },
 ];
 
@@ -24,6 +25,7 @@ const ROUTE_TITLES = [
   { prefix: '/documents', title: 'Documents' },
   { prefix: '/notifications', title: 'Notifications & Reminders' },
   { prefix: '/analytics', title: 'Analytics' },
+  { prefix: '/copilot', title: 'Career Copilot' },
   { prefix: '/profile', title: 'Profile & Settings' },
   { prefix: '/admin', title: 'Admin Dashboard' },
 ];
@@ -144,7 +146,11 @@ export function AppLayout({ children }) {
           </div>
         </header>
 
-        <main className="app-content">{children || <Outlet />}</main>
+        <main className="app-content">
+          <div key={location.pathname} className="jt-page-transition">
+            {children || <Outlet />}
+          </div>
+        </main>
       </div>
     </div>
   );

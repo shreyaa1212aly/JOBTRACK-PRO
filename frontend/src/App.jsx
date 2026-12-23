@@ -1,5 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { ToastProvider } from './context/ToastContext.jsx';
+import { ToastContainer } from './components/common/ToastContainer.jsx';
 import { AppLayout } from './components/layout/AppLayout.jsx';
 import { LoadingState } from './components/common/EmptyState.jsx';
 import { HeroPage } from './pages/HeroPage.jsx';
@@ -16,6 +18,7 @@ import { NotificationsPage } from './pages/NotificationsPage.jsx';
 import { AnalyticsPage } from './pages/AnalyticsPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
 import { AdminPage } from './pages/AdminPage.jsx';
+import { CopilotPage } from './pages/CopilotPage.jsx';
 
 function ProtectedRoute() {
   const { isAuthenticated, loading } = useAuth();
@@ -52,30 +55,34 @@ function AdminRoute() {
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+    <ToastProvider>
+      <ToastContainer />
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
 
-      <Route element={<ProtectedRoute />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/applications" element={<ApplicationsPage />} />
-        <Route path="/applications/:id" element={<ApplicationDetailPage />} />
-        <Route path="/interviews" element={<InterviewsPage />} />
-        <Route path="/contacts" element={<ContactsPage />} />
-        <Route path="/contacts/:id" element={<ContactDetailPage />} />
-        <Route path="/documents" element={<DocumentsPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/analytics" element={<AnalyticsPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/applications" element={<ApplicationsPage />} />
+          <Route path="/applications/:id" element={<ApplicationDetailPage />} />
+          <Route path="/interviews" element={<InterviewsPage />} />
+          <Route path="/contacts" element={<ContactsPage />} />
+          <Route path="/contacts/:id" element={<ContactDetailPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/copilot" element={<CopilotPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
 
-        <Route element={<AdminRoute />}>
-          <Route path="/admin" element={<AdminPage />} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<AdminPage />} />
+          </Route>
         </Route>
-      </Route>
 
-      <Route path="/" element={<HeroPage />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+        <Route path="/" element={<HeroPage />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </ToastProvider>
   );
 }
 

@@ -39,6 +39,15 @@ const parsedMaxDocSizeMb = Number.parseInt(process.env.MAX_DOCUMENT_SIZE_MB ?? '
 const maxDocumentSizeMb =
   Number.isInteger(parsedMaxDocSizeMb) && parsedMaxDocSizeMb > 0 ? parsedMaxDocSizeMb : 5;
 
+function parsePositiveInt(raw, fallback) {
+  const parsed = Number.parseInt(String(raw ?? ''), 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const parsedMaxAudioMb = Number.parseInt(process.env.STT_MAX_AUDIO_MB ?? '2', 10);
+const sttMaxAudioMb =
+  Number.isInteger(parsedMaxAudioMb) && parsedMaxAudioMb > 0 ? parsedMaxAudioMb : 2;
+
 function resolveUploadDir(rawPath) {
   if (!rawPath || !rawPath.trim()) {
     return path.join(backendRoot, 'data', 'uploads');
@@ -73,4 +82,22 @@ export const env = Object.freeze({
       ? process.env.SERVE_FRONTEND.trim().toLowerCase() === 'true'
       : nodeEnv === 'production',
   frontendDistDir: path.resolve(repoRoot, 'frontend', 'dist'),
+  aiProvider: process.env.AI_PROVIDER?.trim().toLowerCase() || 'gemini',
+  aiModel: process.env.AI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+  geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+  aiTimeoutMs: parsePositiveInt(process.env.AI_TIMEOUT_MS, 25_000),
+  aiMaxOutputTokens: parsePositiveInt(process.env.AI_MAX_OUTPUT_TOKENS, 700),
+  aiRateLimitWindowMs: parsePositiveInt(process.env.AI_RATE_LIMIT_WINDOW_MS, 60_000),
+  aiRateLimitMaxRequests: parsePositiveInt(process.env.AI_RATE_LIMIT_MAX_REQUESTS, 15),
+  gnaniApiKey: process.env.GNANI_API_KEY?.trim() || '',
+  gnaniApiBaseUrl: (process.env.GNANI_API_BASE_URL?.trim() || 'https://api.vachana.ai').replace(/\/+$/, ''),
+  gnaniSttModel: process.env.GNANI_STT_MODEL?.trim() || 'prisma-v3.0',
+  gnaniSttLanguage: process.env.GNANI_STT_LANGUAGE?.trim() || 'en-IN',
+  gnaniSttFormat: process.env.GNANI_STT_FORMAT?.trim() || 'transcribe',
+  sttTimeoutMs: parsePositiveInt(process.env.STT_TIMEOUT_MS, 15_000),
+  sttMaxAudioMb,
+  sttMaxAudioBytes: sttMaxAudioMb * 1024 * 1024,
+  sttMaxDurationSeconds: parsePositiveInt(process.env.STT_MAX_DURATION_SECONDS, 30),
+  sttRateLimitWindowMs: parsePositiveInt(process.env.STT_RATE_LIMIT_WINDOW_MS, 60_000),
+  sttRateLimitMaxRequests: parsePositiveInt(process.env.STT_RATE_LIMIT_MAX_REQUESTS, 10),
 });

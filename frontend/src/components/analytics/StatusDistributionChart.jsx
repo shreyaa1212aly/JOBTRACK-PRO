@@ -1,4 +1,5 @@
 import React from 'react';
+import { GlowCard } from '../common/GlowCard.jsx';
 
 const STATUS_COLORS = {
   Saved: 'var(--chart-6)',
@@ -63,7 +64,10 @@ export function StatusDistributionChart({
       : [];
 
   return (
-    <section
+    <GlowCard
+      as="section"
+      tilt={false}
+      delayIndex={2}
       className="card"
       aria-label="Status and work mode distribution"
       aria-busy={loading ? 'true' : 'false'}
@@ -254,6 +258,6 @@ export function StatusDistributionChart({
           </div>
         </div>
       )}
-    </section>
+    </GlowCard>
   );
 }

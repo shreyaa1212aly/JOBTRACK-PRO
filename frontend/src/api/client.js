@@ -303,6 +303,22 @@ export const exportsApi = {
     exportAndDownload('/exports/analytics.pdf', params, 'jobtrack-analytics-report.pdf'),
 };
 
+export const copilotApi = {
+  suggestions: () => request('/copilot/suggestions'),
+  chat: (payload) => request('/copilot/chat', { method: 'POST', body: payload }),
+  transcribe: ({ audioBlob, filename = 'voice-query.wav', languageCode, durationSeconds }) => {
+    const formData = new FormData();
+    formData.append('audio', audioBlob, filename);
+    if (languageCode) {
+      formData.append('languageCode', languageCode);
+    }
+    if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+      formData.append('durationSeconds', String(durationSeconds));
+    }
+    return request('/copilot/transcribe', { method: 'POST', body: formData });
+  },
+};
+
 export const healthApi = {
   check: () => request('/health', { skipUnauthorizedHandler: true }),
 };

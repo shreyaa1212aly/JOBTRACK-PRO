@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { applicationsApi, exportsApi, interviewsApi } from '../api/client.js';
 import { EmptyState, ErrorBanner, LoadingState } from '../components/common/EmptyState.jsx';
 import { Modal } from '../components/common/Modal.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import { InterviewCalendar } from '../components/interviews/InterviewCalendar.jsx';
 import {
   INTERVIEW_STATUSES,
@@ -17,6 +18,7 @@ function isHttpUrl(value) {
 }
 
 export function InterviewsPage() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [interviews, setInterviews] = useState([]);
@@ -133,6 +135,8 @@ export function InterviewsPage() {
   const handleSave = async (payload) => {
     setSaving(true);
     setSaveError(null);
+    const isEditing = Boolean(editingInterview);
+    const toastId = toast.loading(isEditing ? 'Updating interview...' : 'Scheduling interview...');
     try {
       if (editingInterview) {
         await interviewsApi.update(editingInterview.id, payload);
@@ -144,9 +148,17 @@ export function InterviewsPage() {
       if (payload.scheduled_date) {
         setAnchorDate(payload.scheduled_date);
       }
+      toast.update(toastId, {
+        type: 'success',
+        message: isEditing ? 'Interview updated' : 'Interview scheduled',
+      });
       await loadData();
     } catch (err) {
       setSaveError(err);
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Unable to save interview',
+      });
     } finally {
       setSaving(false);
     }
@@ -180,8 +192,10 @@ export function InterviewsPage() {
       const updated = res.interview;
       setSelectedInterview(updated);
       setInterviews((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success('Interview status updated');
     } catch (err) {
       setError(err.message || 'Failed to update interview status');
+      toast.error(err?.message || 'Failed to update interview status');
     } finally {
       setUpdatingStatus(false);
     }

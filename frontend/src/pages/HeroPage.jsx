@@ -164,21 +164,21 @@ export function HeroPage() {
           </div>
         </header>
 
-        {/* Center hero band: vertical year, giant overlapping headline + 3D sculpture, icon rail */}
+        {/* Center hero band: vertical year, 3D sculpture behind foreground headline, icon rail */}
         <div className="jt-hero-center-band">
           <span className="jt-hero-year" aria-label="Release year 2026">
             2026
           </span>
 
           <div className="jt-hero-display-stack">
-            <h1 className="jt-hero-wordmark">JOBTRACK</h1>
             <div className="jt-hero-sculpture-wrap">
               <img
                 src={heroSculpture}
-                alt="Iridescent 3D liquid glass sculpture floating over JobTrack"
+                alt="Iridescent 3D liquid glass sculpture floating behind JobTrack"
                 className="jt-hero-sculpture-img"
               />
             </div>
+            <h1 className="jt-hero-wordmark">JOBTRACK</h1>
           </div>
 
           <div className="jt-hero-social-rail" aria-label="Quick previews">

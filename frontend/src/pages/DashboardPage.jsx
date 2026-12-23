@@ -7,7 +7,9 @@ import { StatusDistributionChart } from '../components/analytics/StatusDistribut
 import { ApplicationTrendsChart } from '../components/analytics/ApplicationTrendsChart.jsx';
 import { ApplicationForm } from '../components/applications/ApplicationForm.jsx';
 import { EmptyState, ErrorBanner, LoadingState } from '../components/common/EmptyState.jsx';
+import { GlowCard } from '../components/common/GlowCard.jsx';
 import { Modal } from '../components/common/Modal.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import { StatusBadge } from '../components/common/StatusBadge.jsx';
 import { CONTACT_STATUS_LABELS } from '../components/contacts/ContactForm.jsx';
 import {
@@ -21,6 +23,7 @@ function isHttpUrl(value) {
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const toast = useToast();
   const [summary, setSummary] = useState(null);
   const [distribution, setDistribution] = useState([]);
   const [workModes, setWorkModes] = useState([]);
@@ -95,12 +98,22 @@ export function DashboardPage() {
   const handleCreate = async (payload) => {
     setSaving(true);
     setSaveError(null);
+    const toastId = toast.loading('Adding application...');
     try {
       await applicationsApi.create(payload);
       setCreateOpen(false);
+      toast.update(toastId, {
+        type: 'success',
+        message: 'Application added successfully',
+        detail: `${payload.role_title} at ${payload.company}`,
+      });
       await loadDashboard();
     } catch (err) {
       setSaveError(err);
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Unable to add application',
+      });
     } finally {
       setSaving(false);
     }
@@ -109,14 +122,21 @@ export function DashboardPage() {
   const handleQuickExport = async (type) => {
     setExportingType(type);
     setExportError('');
+    const toastId = toast.loading('Preparing export...');
     try {
       if (type === 'analytics-pdf') {
         await exportsApi.downloadAnalyticsPdf({ months: 6 });
+        toast.update(toastId, { type: 'success', message: 'Analytics PDF exported' });
       } else {
         await exportsApi.downloadApplicationsCsv();
+        toast.update(toastId, { type: 'success', message: 'Applications CSV exported' });
       }
     } catch (err) {
       setExportError(err?.message || 'Failed to export report');
+      toast.update(toastId, {
+        type: 'error',
+        message: 'Report export failed',
+      });
     } finally {
       setExportingType(null);
     }
@@ -173,6 +193,25 @@ export function DashboardPage() {
 
       <AnalyticsMetricsGrid summary={summary} loading={loading} />
 
+      <GlowCard as="section" tilt={false} delayIndex={1} className="card jt-dashboard-copilot-banner mb-6">
+        <div className="jt-dashboard-copilot-copy">
+          <span className="jt-copilot-badge">
+            <span className="jt-copilot-badge-dot" aria-hidden="true" />
+            AI Career Copilot
+          </span>
+          <div>
+            <h2 className="card-title">Get personalized career insights &amp; interview prep</h2>
+            <p className="card-subtitle">
+              Analyze your response rates, prepare for upcoming rounds, or draft follow-up emails
+              grounded in your tracked pipeline.
+            </p>
+          </div>
+        </div>
+        <Link to="/copilot" className="btn btn-primary btn-sm">
+          Ask Career Copilot →
+        </Link>
+      </GlowCard>
+
       <div className="charts-grid mb-6">
         <StatusDistributionChart
           distribution={distribution}
@@ -186,7 +225,7 @@ export function DashboardPage() {
         />
       </div>
 
-      <section className="card mb-6">
+      <GlowCard as="section" tilt={false} delayIndex={4} className="card mb-6">
         <div className="card-header">
           <div>
             <h2 className="card-title">Upcoming Interviews</h2>
@@ -213,8 +252,8 @@ export function DashboardPage() {
           />
         ) : (
           <div className="upcoming-interviews-list">
-            {upcomingInterviews.map((item) => (
-              <div key={item.id} className="upcoming-interview-item">
+            {upcomingInterviews.map((item, idx) => (
+              <GlowCard key={item.id} delayIndex={idx} className="upcoming-interview-item">
                 <div className="upcoming-interview-date">
                   <span>{item.scheduled_date}</span>
                   <span>{item.scheduled_time}</span>
@@ -254,13 +293,13 @@ export function DashboardPage() {
                     Prep
                   </Link>
                 </div>
-              </div>
+              </GlowCard>
             ))}
           </div>
         )}
-      </section>
+      </GlowCard>
 
-      <section className="card mb-6">
+      <GlowCard as="section" tilt={false} delayIndex={5} className="card mb-6">
         <div className="card-header">
           <div>
             <h2 className="card-title">Upcoming Follow-Ups</h2>
@@ -285,8 +324,8 @@ export function DashboardPage() {
           />
         ) : (
           <div className="upcoming-interviews-list">
-            {upcomingContacts.map((contact) => (
-              <div key={contact.id} className="upcoming-interview-item">
+            {upcomingContacts.map((contact, idx) => (
+              <GlowCard key={contact.id} delayIndex={idx} className="upcoming-interview-item">
                 <div className="upcoming-interview-date">
                   <span>{contact.next_follow_up_date}</span>
                 </div>
@@ -312,13 +351,13 @@ export function DashboardPage() {
                     Open
                   </Link>
                 </div>
-              </div>
+              </GlowCard>
             ))}
           </div>
         )}
-      </section>
+      </GlowCard>
 
-      <section className="card mb-6">
+      <GlowCard as="section" tilt={false} delayIndex={6} className="card mb-6">
         <div className="card-header">
           <div>
             <h2 className="card-title">Document Library</h2>
@@ -369,9 +408,9 @@ export function DashboardPage() {
             );
           })()
         )}
-      </section>
+      </GlowCard>
 
-      <section className="card">
+      <GlowCard as="section" tilt={false} delayIndex={7} className="card">
         <div className="card-header">
           <div>
             <h2 className="card-title">Recent Applications</h2>
@@ -442,7 +481,7 @@ export function DashboardPage() {
             </table>
           </div>
         )}
-      </section>
+      </GlowCard>
 
       <Modal
         isOpen={createOpen}

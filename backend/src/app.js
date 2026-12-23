@@ -17,13 +17,22 @@ import documentRoutes from './routes/documentRoutes.js';
 import contactRoutes from './routes/contactRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import exportRoutes from './routes/exportRoutes.js';
+import { createCopilotRoutes } from './routes/copilotRoutes.js';
 
-export function createApp({ db, uploadDir, corsOrigin = env.corsOrigin } = {}) {
+export function createApp({
+  db,
+  uploadDir,
+  corsOrigin = env.corsOrigin,
+  copilotOptions = {},
+} = {}) {
   const app = express();
   const database = db || getDb(env.dbPath);
 
   app.locals.db = database;
   app.locals.uploadDir = uploadDir || env.uploadDir;
+  app.locals.copilotProviderOptions = copilotOptions.providerOptions || {};
+  app.locals.copilotExtractionOptions = copilotOptions.extractionOptions || {};
+  app.locals.copilotSttOptions = copilotOptions.sttOptions || {};
 
   app.use(
     helmet({
@@ -79,6 +88,7 @@ export function createApp({ db, uploadDir, corsOrigin = env.corsOrigin } = {}) {
   app.use('/api/contacts', contactRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/exports', exportRoutes);
+  app.use('/api/copilot', createCopilotRoutes(copilotOptions));
 
   const indexHtmlPath = path.join(env.frontendDistDir, 'index.html');
   if (env.serveFrontend && fs.existsSync(indexHtmlPath)) {

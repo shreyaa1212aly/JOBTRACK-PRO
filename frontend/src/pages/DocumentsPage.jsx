@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { documentsApi } from '../api/client.js';
 import { EmptyState, ErrorBanner, LoadingState } from '../components/common/EmptyState.jsx';
+import { GlowCard } from '../components/common/GlowCard.jsx';
 import { Modal } from '../components/common/Modal.jsx';
 import { StatusBadge } from '../components/common/StatusBadge.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import { DocumentUploadModal } from '../components/documents/DocumentUploadModal.jsx';
 import { DocumentVersionModal } from '../components/documents/DocumentVersionModal.jsx';
 
@@ -33,6 +35,7 @@ function triggerBrowserDownload(blob, filename) {
 }
 
 export function DocumentsPage() {
+  const toast = useToast();
   const [documents, setDocuments] = useState([]);
   const [typeFilter, setTypeFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -112,12 +115,18 @@ export function DocumentsPage() {
   const handleUploadSubmit = async (formData) => {
     setUploading(true);
     setUploadError(null);
+    const toastId = toast.loading('Uploading document...');
     try {
       await documentsApi.upload(formData);
       setUploadOpen(false);
+      toast.update(toastId, { type: 'success', message: 'Document uploaded' });
       await loadDocuments();
     } catch (err) {
       setUploadError(err);
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Failed to upload document',
+      });
     } finally {
       setUploading(false);
     }
@@ -127,10 +136,12 @@ export function DocumentsPage() {
     if (!versionModalDoc) return;
     setUploadingVersion(true);
     setVersionUploadError(null);
+    const toastId = toast.loading('Uploading new version...');
     try {
       const targetId = versionModalDoc.id;
       const res = await documentsApi.uploadVersion(targetId, formData);
       setVersionModalDoc(null);
+      toast.update(toastId, { type: 'success', message: 'Document version uploaded' });
       await loadDocuments();
       if (detailDoc?.id === targetId) {
         setDetailDoc(res.document || detailDoc);
@@ -138,6 +149,10 @@ export function DocumentsPage() {
       }
     } catch (err) {
       setVersionUploadError(err);
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Failed to upload version',
+      });
     } finally {
       setUploadingVersion(false);
     }
@@ -146,14 +161,20 @@ export function DocumentsPage() {
   const handleSetDefault = async (doc) => {
     setBusyDocId(doc.id);
     setError('');
+    const toastId = toast.loading('Updating default resume...');
     try {
       await documentsApi.setDefault(doc.id);
+      toast.update(toastId, { type: 'success', message: 'Default resume updated' });
       await loadDocuments();
       if (detailDoc?.id === doc.id) {
         setDetailDoc((prev) => (prev ? { ...prev, is_default: true } : prev));
       }
     } catch (err) {
       setError(err?.message || 'Failed to set default resume');
+      toast.update(toastId, {
+        type: 'error',
+        message: err?.message || 'Failed to set default resume',
+      });
     } finally {
       setBusyDocId(null);
     }
@@ -165,8 +186,10 @@ export function DocumentsPage() {
     try {
       const { blob, filename } = await documentsApi.downloadBlob(docId, version);
       triggerBrowserDownload(blob, filename);
+      toast.success('Document downloaded', filename);
     } catch (err) {
       setError(err?.message || 'Failed to download document');
+      toast.error(err?.message || 'Failed to download document');
     } finally {
       setBusyDocId(null);
     }
@@ -185,6 +208,7 @@ export function DocumentsPage() {
     try {
       const res = await documentsApi.update(renamingDoc.id, { name: trimmed });
       setRenamingDoc(null);
+      toast.success('Document renamed');
       await loadDocuments();
       if (detailDoc?.id === res.document?.id) {
         setDetailDoc(res.document);
@@ -206,9 +230,11 @@ export function DocumentsPage() {
         setDetailDoc(null);
       }
       setDeletingDoc(null);
+      toast.success('Document deleted');
       await loadDocuments();
     } catch (err) {
       setError(err?.message || 'Failed to delete document');
+      toast.error(err?.message || 'Failed to delete document');
     } finally {
       setDeleting(false);
     }
@@ -319,10 +345,10 @@ export function DocumentsPage() {
         </div>
       ) : (
         <div className="document-grid">
-          {documents.map((doc) => {
+          {documents.map((doc, idx) => {
             const latest = doc.latestVersion;
             return (
-              <article key={doc.id} className="document-card">
+              <GlowCard as="article" key={doc.id} delayIndex={idx} className="document-card">
                 <div className="document-card-header">
                   <div style={{ minWidth: 0 }}>
                     <h2 className="card-title truncate">{doc.name}</h2>
@@ -412,7 +438,7 @@ export function DocumentsPage() {
                     Delete
                   </button>
                 </div>
-              </article>
+              </GlowCard>
             );
           })}
         </div>

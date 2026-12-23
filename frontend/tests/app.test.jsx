@@ -171,6 +171,7 @@ const SAMPLE_INTERVIEWS = [
 describe('Job Track Pro Frontend UI', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -2207,5 +2208,451 @@ describe('Job Track Pro Frontend UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Export Report PDF' }));
     expect(await screen.findByText('Analytics PDF failed to generate')).toBeInTheDocument();
+  });
+
+  it('renders HeroPage with JOBTRACK heading in front of the 3D sculpture and preserves navigation controls', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const { container } = renderAt(['/']);
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'JOBTRACK' });
+    const stack = container.querySelector('.jt-hero-display-stack');
+    const sculptureWrap = container.querySelector('.jt-hero-sculpture-wrap');
+
+    expect(stack).toBeInTheDocument();
+    expect(sculptureWrap).toBeInTheDocument();
+    expect(stack.children[0]).toBe(sculptureWrap);
+    expect(stack.children[1]).toBe(heading);
+
+    expect(screen.getByRole('link', { name: 'Sign Up' })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/login');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Features' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders dark glass GlowCards on DashboardPage and shows pill toast notifications on actions', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-existing');
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: SAMPLE_USER });
+      }
+      if (url === '/api/analytics/summary') {
+        return jsonResponse({ summary: SAMPLE_SUMMARY });
+      }
+      if (url === '/api/analytics/distribution') {
+        return jsonResponse(SAMPLE_DISTRIBUTION);
+      }
+      if (url.startsWith('/api/analytics/trends')) {
+        return jsonResponse(SAMPLE_TRENDS);
+      }
+      if (url.startsWith('/api/applications') && options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        return jsonResponse(
+          {
+            application: {
+              id: 99,
+              user_id: 1,
+              ...body,
+              created_at: '2026-12-22T10:00:00.000Z',
+              updated_at: '2026-12-22T10:00:00.000Z',
+            },
+          },
+          201
+        );
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({
+          applications: SAMPLE_APPLICATIONS,
+          pagination: { page: 1, limit: 5, total: 2, totalPages: 1 },
+        });
+      }
+      if (url.startsWith('/api/interviews/upcoming')) {
+        return jsonResponse({ interviews: SAMPLE_INTERVIEWS });
+      }
+      if (url === '/api/documents') {
+        return jsonResponse({ documents: [] });
+      }
+      if (url.startsWith('/api/contacts/upcoming')) {
+        return jsonResponse({ contacts: [] });
+      }
+      if (url.startsWith('/api/notifications/unread-count')) {
+        return jsonResponse({ unreadCount: 0 });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = renderAt(['/dashboard']);
+    expect(await screen.findByText(/welcome back, alex rivera/i)).toBeInTheDocument();
+
+    expect(container.querySelectorAll('.kpi-card.jt-glow-card.jt-glow-tilt').length).toBe(5);
+    expect(container.querySelectorAll('.upcoming-interview-item.jt-glow-card').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /\+ add application/i }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/company/i), { target: { value: 'Vercel' } });
+    fireEvent.change(within(dialog).getByLabelText(/role title/i), {
+      target: { value: 'Design Engineer' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /create application/i }));
+
+    expect(await screen.findByText('Application added successfully')).toBeInTheDocument();
+    const toastRegion = screen.getByRole('region', { name: /live status notifications/i });
+    expect(toastRegion.querySelector('.jt-toast-pill--success')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /dismiss notification/i }));
+  });
+
+  it('protects /copilot and loads suggestions with empty-application guidance', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const unauthView = renderAt(['/copilot']);
+    expect(await screen.findByRole('heading', { name: /sign in to job track pro/i })).toBeInTheDocument();
+    unauthView.unmount();
+
+    window.localStorage.setItem('jobtrack_token', 'jwt-existing');
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/auth/me') return jsonResponse({ user: SAMPLE_USER });
+      if (url === '/api/copilot/suggestions') {
+        return jsonResponse({
+          suggestions: [
+            'How should I structure my job search pipeline in Job Track Pro?',
+            'What metrics matter most once I start logging applications?',
+          ],
+        });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({
+          applications: [],
+          pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+        });
+      }
+      if (url === '/api/documents') return jsonResponse({ documents: [] });
+      if (url.startsWith('/api/notifications/unread-count')) return jsonResponse({ unreadCount: 0 });
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/copilot']);
+    expect(await screen.findByRole('heading', { name: 'Career Copilot' })).toBeInTheDocument();
+    expect(await screen.findByText('No tracked applications yet')).toBeInTheDocument();
+    expect(
+      (await screen.findAllByRole('button', {
+        name: 'How should I structure my job search pipeline in Job Track Pro?',
+      })).length
+    ).toBeGreaterThan(0);
+  });
+
+  it('supports Career Copilot context selection, loading/error/retry, bounded history, and copyable email drafts', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-existing');
+    const writeTextMock = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const chatPayloads = [];
+    let failFirstChat = true;
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/auth/me') return jsonResponse({ user: SAMPLE_USER });
+      if (url === '/api/copilot/suggestions') {
+        return jsonResponse({
+          suggestions: [
+            'Prep me for my technical interview at Acme Corp',
+            'Draft a follow-up email for Northwind Labs',
+          ],
+        });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({
+          applications: SAMPLE_APPLICATIONS,
+          pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+        });
+      }
+      if (url === '/api/documents') {
+        return jsonResponse({
+          documents: [
+            {
+              id: 7,
+              name: 'Backend TXT Resume',
+              document_type: 'resume',
+              is_default: true,
+              current_version: 2,
+              latestVersion: { mime_type: 'text/plain', original_filename: 'resume.txt' },
+            },
+          ],
+        });
+      }
+      if (url.startsWith('/api/notifications/unread-count')) return jsonResponse({ unreadCount: 0 });
+      if (url === '/api/copilot/chat' && options.method === 'POST') {
+        const parsed = JSON.parse(options.body);
+        chatPayloads.push(parsed);
+        if (failFirstChat) {
+          failFirstChat = false;
+          return jsonResponse(
+            {
+              error: {
+                code: 'RATE_LIMITED',
+                message: 'Too many AI Copilot requests',
+                details: [],
+              },
+            },
+            429
+          );
+        }
+        return jsonResponse({
+          reply: [
+            '## Pipeline Recommendations',
+            '- Prioritize your Acme Corp technical screen.',
+            '1. Review distributed systems notes.',
+            '',
+            '```text',
+            'Subject: Following up on Frontend Engineer role',
+            '',
+            'Hi team, checking in on my application.',
+            '```',
+          ].join('\n'),
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          suggestions: ['Analyze my application statuses'],
+          contextSummary: { applicationsTotal: 2 },
+        });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Seed 8 prior turns in sessionStorage to verify history is bounded to 6 turns
+    window.sessionStorage.setItem(
+      'jobtrack_copilot_messages_1',
+      JSON.stringify(
+        Array.from({ length: 8 }, (_, idx) => ({
+          role: idx % 2 === 0 ? 'user' : 'assistant',
+          content: `Prior message ${idx + 1}`,
+        }))
+      )
+    );
+
+    const { container } = renderAt(['/copilot?applicationId=2']);
+    expect(await screen.findByRole('heading', { name: 'Career Copilot' })).toBeInTheDocument();
+    expect(container.querySelector('.jt-copilot-workspace')).toBeInTheDocument();
+    expect(container.querySelector('.jt-copilot-grid')).toBeInTheDocument();
+
+    const appSelect = screen.getByLabelText(/target application/i);
+    await waitFor(() => expect(appSelect.value).toBe('2'));
+
+    fireEvent.change(screen.getByLabelText(/resume \/ document context/i), {
+      target: { value: '7' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ Paste JD' }));
+    fireEvent.change(screen.getByLabelText(/target job description/i), {
+      target: { value: 'Looking for Node.js and React engineer.' },
+    });
+
+    // Empty message validation
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText(/please enter a question/i)).toBeInTheDocument();
+
+    // Send real message -> triggers 429 first, then Retry succeeds
+    fireEvent.change(screen.getByLabelText(/ask career copilot/i), {
+      target: { value: 'Draft a follow-up email and prep tips' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Pipeline Recommendations')).toBeInTheDocument();
+    expect(screen.getByText(/Subject: Following up on Frontend Engineer role/)).toBeInTheDocument();
+
+    // Copy generated email draft
+    fireEvent.click(screen.getByRole('button', { name: 'Copy email draft' }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith(
+        expect.stringContaining('Subject: Following up on Frontend Engineer role')
+      );
+    });
+    expect(await screen.findByText('Email draft copied to clipboard')).toBeInTheDocument();
+
+    // Verify exact backend request contract & 6-turn history cap
+    const sent = chatPayloads[chatPayloads.length - 1];
+    expect(sent.focusApplicationId).toBe(2);
+    expect(sent.documentId).toBe(7);
+    expect(sent.jobDescription).toBe('Looking for Node.js and React engineer.');
+    expect(sent.history).toHaveLength(6);
+    expect(sent.history[0].content).toBe('Prior message 3');
+  });
+
+  it('handles voice input permission denial, recording cancel cleanup, and editable transcription without auto-sending', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-existing');
+
+    const trackStopMock = vi.fn();
+    const audioCloseMock = vi.fn(async () => {});
+    let denyNextMic = true;
+
+    const getUserMediaMock = vi.fn(async () => {
+      if (denyNextMic) {
+        const err = new Error('Permission denied');
+        err.name = 'NotAllowedError';
+        throw err;
+      }
+      return {
+        getTracks: () => [{ stop: trackStopMock }],
+      };
+    });
+
+    class MockAudioContext {
+      constructor() {
+        this.sampleRate = 16_000;
+        this.state = 'running';
+        this.destination = {};
+      }
+      createMediaStreamSource() {
+        return { connect: vi.fn(), disconnect: vi.fn() };
+      }
+      createScriptProcessor() {
+        return {
+          onaudioprocess: null,
+          connect(dest) {
+            // Emit one tiny PCM frame shortly after setup so WAV encoding has audio samples
+            if (typeof this.onaudioprocess === 'function') {
+              this.onaudioprocess({
+                inputBuffer: { getChannelData: () => new Float32Array(2048).fill(0.1) },
+              });
+            }
+            return dest;
+          },
+          disconnect: vi.fn(),
+        };
+      }
+      createGain() {
+        return { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
+      }
+      close() {
+        return audioCloseMock();
+      }
+    }
+
+    const originalMediaDevices = navigator.mediaDevices;
+    const originalAudioContext = window.AudioContext;
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: getUserMediaMock },
+    });
+    Object.defineProperty(window, 'AudioContext', {
+      configurable: true,
+      value: MockAudioContext,
+    });
+
+    let chatCallsCount = 0;
+    let transcribeCallsCount = 0;
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/auth/me') return jsonResponse({ user: SAMPLE_USER });
+      if (url === '/api/copilot/suggestions') {
+        return jsonResponse({ suggestions: ['Which applications need follow-ups?'] });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({
+          applications: SAMPLE_APPLICATIONS,
+          pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+        });
+      }
+      if (url === '/api/documents') return jsonResponse({ documents: [] });
+      if (url.startsWith('/api/notifications/unread-count')) return jsonResponse({ unreadCount: 0 });
+      if (url === '/api/copilot/transcribe' && options.method === 'POST') {
+        transcribeCallsCount += 1;
+        expect(options.body).toBeInstanceOf(FormData);
+        expect(options.body.get('audio')).toBeTruthy();
+        return jsonResponse({
+          transcript: 'Which applications should I follow up on this week?',
+          provider: 'gnani',
+          model: 'prisma-v3.0',
+          languageCode: 'en-IN',
+          detectedLanguageCode: 'en-IN',
+        });
+      }
+      if (url === '/api/copilot/chat' && options.method === 'POST') {
+        chatCallsCount += 1;
+        return jsonResponse({
+          reply: 'Follow up on Northwind Labs this week.',
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          suggestions: [],
+          contextSummary: { applicationsTotal: 2 },
+        });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      renderAt(['/copilot']);
+      expect(await screen.findByRole('heading', { name: 'Career Copilot' })).toBeInTheDocument();
+
+      // Permission must NOT be requested automatically on page mount
+      expect(getUserMediaMock).not.toHaveBeenCalled();
+
+      // Preserve pre-existing typed text
+      const messageInput = screen.getByLabelText(/ask career copilot/i);
+      fireEvent.change(messageInput, { target: { value: 'Prep notes:' } });
+
+      // 1. Permission denial handled gracefully
+      fireEvent.click(screen.getByRole('button', { name: /record voice message/i }));
+      expect(getUserMediaMock).toHaveBeenCalledTimes(1);
+      expect(
+        (await screen.findAllByText(/microphone permission was denied/i)).length
+      ).toBeGreaterThan(0);
+      expect(messageInput.value).toBe('Prep notes:');
+
+      // 2. Allow mic -> start recording -> Cancel releases tracks and makes zero transcribe calls
+      denyNextMic = false;
+      fireEvent.click(screen.getByRole('button', { name: /record voice message/i }));
+      expect(await screen.findByText(/listening via microphone/i)).toBeInTheDocument();
+      expect(screen.getByText('0:00 / 0:30')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(trackStopMock).toHaveBeenCalledTimes(1);
+      expect(audioCloseMock).toHaveBeenCalledTimes(1);
+      expect(transcribeCallsCount).toBe(0);
+      expect(messageInput.value).toBe('Prep notes:');
+
+      // 3. Record -> Stop & Transcribe -> populates editable textarea WITHOUT auto-sending
+      fireEvent.click(screen.getByRole('button', { name: /record voice message/i }));
+      expect(await screen.findByText(/listening via microphone/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /stop & transcribe/i }));
+
+      expect(await screen.findByText(/voice transcribed — review and edit before sending/i)).toBeInTheDocument();
+      expect(transcribeCallsCount).toBe(1);
+      expect(chatCallsCount).toBe(0);
+      expect(trackStopMock).toHaveBeenCalledTimes(2);
+      expect(audioCloseMock).toHaveBeenCalledTimes(2);
+      expect(messageInput.value).toBe(
+        'Prep notes: Which applications should I follow up on this week?'
+      );
+
+      // User edits transcript and manually clicks Send
+      fireEvent.change(messageInput, {
+        target: { value: `${messageInput.value} Focus on remote roles.` },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(await screen.findByText('Follow up on Northwind Labs this week.')).toBeInTheDocument();
+      expect(chatCallsCount).toBe(1);
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: originalMediaDevices,
+      });
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: originalAudioContext,
+      });
+    }
   });
 });
