@@ -10,6 +10,23 @@ export function isVoiceRecordingSupported() {
   return hasMedia && hasAudioCtx;
 }
 
+export async function checkMicrophonePermission() {
+  if (!isVoiceRecordingSupported()) {
+    return 'unsupported';
+  }
+  try {
+    if (typeof navigator.permissions?.query === 'function') {
+      const status = await navigator.permissions.query({ name: 'microphone' });
+      if (status?.state === 'granted' || status?.state === 'denied' || status?.state === 'prompt') {
+        return status.state;
+      }
+    }
+  } catch {
+    // Permissions API for microphone is not supported in all browsers
+  }
+  return 'prompt';
+}
+
 export function formatRecordingTime(totalSeconds) {
   const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
   const mins = Math.floor(safe / 60);
@@ -110,12 +127,13 @@ export function encodeMonoWav(chunks, inputSampleRate, targetSampleRate = TARGET
 
 /**
  * Creates a click-triggered browser voice recorder producing 16 kHz mono PCM WAV audio.
- * Always stops media tracks and closes AudioContext on stop, cancel, unmount, or error.
+ * Supports start, pause, resume, stop, and cancel while always cleaning up media tracks and AudioContext.
  */
 export function createVoiceRecorder({
   maxDurationSeconds = MAX_VOICE_SECONDS,
   onTick,
   onMaxDuration,
+  onStateChange,
 } = {}) {
   let stream = null;
   let audioCtx = null;
@@ -123,10 +141,18 @@ export function createVoiceRecorder({
   let processorNode = null;
   let muteGainNode = null;
   let timerId = null;
-  let startedAt = 0;
+  let segmentStartedAt = 0;
+  let accumulatedMs = 0;
+  let paused = false;
   let stopped = false;
   let sampleRate = TARGET_WAV_SAMPLE_RATE;
   const chunks = [];
+
+  const getElapsedMs = () => {
+    if (stopped) return accumulatedMs;
+    if (paused || !segmentStartedAt) return accumulatedMs;
+    return accumulatedMs + (Date.now() - segmentStartedAt);
+  };
 
   const cleanup = () => {
     if (timerId) {
@@ -171,7 +197,7 @@ export function createVoiceRecorder({
   };
 
   const buildResult = () => {
-    const elapsedSeconds = startedAt ? (Date.now() - startedAt) / 1000 : 0;
+    const elapsedSeconds = getElapsedMs() / 1000;
     const { blob, durationSeconds: wavSeconds } = encodeMonoWav(chunks, sampleRate);
     const measuredSeconds = wavSeconds > 0 ? wavSeconds : Math.round(elapsedSeconds * 100) / 100;
     return {
@@ -186,10 +212,13 @@ export function createVoiceRecorder({
     async start() {
       if (!isVoiceRecordingSupported()) {
         throw new Error(
-          'Voice recording is not supported in this browser. Please type your question or try Chrome/Edge/Firefox.'
+          'Voice recording is not supported in this browser. Please type your answer or try Chrome/Edge/Firefox.'
         );
       }
       stopped = false;
+      paused = false;
+      accumulatedMs = 0;
+      segmentStartedAt = 0;
       chunks.length = 0;
 
       try {
@@ -219,7 +248,7 @@ export function createVoiceRecorder({
         muteGainNode.gain.value = 0;
 
         processorNode.onaudioprocess = (event) => {
-          if (stopped) return;
+          if (stopped || paused) return;
           const channel = event?.inputBuffer?.getChannelData?.(0);
           if (channel && channel.length > 0) {
             chunks.push(new Float32Array(channel));
@@ -230,15 +259,18 @@ export function createVoiceRecorder({
         processorNode.connect(muteGainNode);
         muteGainNode.connect(audioCtx.destination);
 
-        startedAt = Date.now();
+        segmentStartedAt = Date.now();
+        onStateChange?.('recording');
         onTick?.(0);
 
         timerId = setInterval(() => {
-          if (stopped) return;
-          const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+          if (stopped || paused) return;
+          const elapsed = Math.floor(getElapsedMs() / 1000);
           onTick?.(Math.min(maxDurationSeconds, elapsed));
           if (elapsed >= maxDurationSeconds) {
+            accumulatedMs = getElapsedMs();
             stopped = true;
+            onStateChange?.('processing');
             cleanup();
             onMaxDuration?.(buildResult());
           }
@@ -249,19 +281,46 @@ export function createVoiceRecorder({
       }
     },
 
+    async pause() {
+      if (stopped || paused) return;
+      accumulatedMs = getElapsedMs();
+      segmentStartedAt = 0;
+      paused = true;
+      if (audioCtx && typeof audioCtx.suspend === 'function' && audioCtx.state === 'running') {
+        await audioCtx.suspend().catch(() => {});
+      }
+      onStateChange?.('paused');
+    },
+
+    async resume() {
+      if (stopped || !paused) return;
+      if (audioCtx && typeof audioCtx.resume === 'function' && audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => {});
+      }
+      segmentStartedAt = Date.now();
+      paused = false;
+      onStateChange?.('recording');
+    },
+
     stop() {
       if (stopped) {
         cleanup();
         return null;
       }
+      accumulatedMs = getElapsedMs();
       stopped = true;
+      paused = false;
+      onStateChange?.('processing');
       cleanup();
       return buildResult();
     },
 
     cancel() {
       stopped = true;
+      paused = false;
+      accumulatedMs = 0;
       chunks.length = 0;
+      onStateChange?.('cancelled');
       cleanup();
     },
   };

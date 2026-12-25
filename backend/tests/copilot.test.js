@@ -6,6 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import PDFDocument from 'pdfkit';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-copilot-suite-12345';
@@ -135,8 +136,14 @@ function buildSyntheticDocxBuffer(paragraphText) {
   return Buffer.concat([...localParts, centralDir, eocd]);
 }
 
-async function registerTestUser(app, email, name = 'Copilot User', targetRole = 'Full-Stack Developer') {
-  const res = await request(app).post('/api/auth/register').send({
+async function registerTestUser(
+  app,
+  emailTransport,
+  email,
+  name = 'Copilot User',
+  targetRole = 'Full-Stack Developer'
+) {
+  return registerAndVerifyUser(app, emailTransport, {
     name,
     email,
     password: 'StrongPassword123',
@@ -144,8 +151,6 @@ async function registerTestUser(app, email, name = 'Copilot User', targetRole = 
     location: 'Bengaluru, IN',
     timezone: 'Asia/Kolkata',
   });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
 }
 
 function makeGeminiSuccessFetch(capturedCalls, replyText = 'Grounded AI career advice.') {
@@ -179,9 +184,22 @@ describe('AI Career Copilot API (/api/copilot)', () => {
   beforeEach(async () => {
     db = initDatabase(':memory:');
     tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobtrack-copilot-test-'));
-    const baseApp = createApp({ db, uploadDir: tempUploadDir });
-    userA = await registerTestUser(baseApp, 'alice.copilot@example.com', 'Alice', 'Backend Engineer');
-    userB = await registerTestUser(baseApp, 'bob.copilot@example.com', 'Bob', 'Data Analyst');
+    const emailTransport = createMockEmailTransport();
+    const baseApp = createApp({ db, uploadDir: tempUploadDir, emailTransport });
+    userA = await registerTestUser(
+      baseApp,
+      emailTransport,
+      'alice.copilot@example.com',
+      'Alice',
+      'Backend Engineer'
+    );
+    userB = await registerTestUser(
+      baseApp,
+      emailTransport,
+      'bob.copilot@example.com',
+      'Bob',
+      'Data Analyst'
+    );
   });
 
   afterEach(() => {
@@ -917,9 +935,22 @@ describe('AI Career Copilot Voice Transcription (/api/copilot/transcribe)', () =
   beforeEach(async () => {
     db = initDatabase(':memory:');
     tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobtrack-voice-test-'));
-    const baseApp = createApp({ db, uploadDir: tempUploadDir });
-    userA = await registerTestUser(baseApp, 'alice.voice@example.com', 'Alice Voice', 'Backend Engineer');
-    userB = await registerTestUser(baseApp, 'bob.voice@example.com', 'Bob Voice', 'Frontend Engineer');
+    const emailTransport = createMockEmailTransport();
+    const baseApp = createApp({ db, uploadDir: tempUploadDir, emailTransport });
+    userA = await registerTestUser(
+      baseApp,
+      emailTransport,
+      'alice.voice@example.com',
+      'Alice Voice',
+      'Backend Engineer'
+    );
+    userB = await registerTestUser(
+      baseApp,
+      emailTransport,
+      'bob.voice@example.com',
+      'Bob Voice',
+      'Frontend Engineer'
+    );
   });
 
   afterEach(() => {

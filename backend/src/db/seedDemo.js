@@ -50,8 +50,11 @@ export async function seedDemoData(db, uploadDir = env.uploadDir) {
 
   const userRes = db
     .prepare(
-      `INSERT INTO users (name, email, password_hash, target_role, location, timezone, role, account_status)
-       VALUES (?, ?, ?, ?, ?, ?, 'candidate', 'active')`
+      `INSERT INTO users (
+         name, email, password_hash, target_role, location, timezone,
+         role, account_status, email_verified, email_verified_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?, 'candidate', 'active', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
     )
     .run('Aarav Mehta (Demo)', DEMO_CANDIDATE_EMAIL, hash, 'Full-Stack Developer', 'Bengaluru, IN', tz);
 

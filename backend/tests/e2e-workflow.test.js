@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createMockEmailTransport } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-e2e-98765';
@@ -32,6 +33,7 @@ async function apiRequest(baseUrl, route, { method = 'GET', token, body } = {}) 
 describe('End-to-End Multi-User HTTP Workflow (Live Server + File SQLite DB)', () => {
   let tempDir;
   let db;
+  let emailTransport;
   let server;
   let baseUrl;
 
@@ -39,7 +41,8 @@ describe('End-to-End Multi-User HTTP Workflow (Live Server + File SQLite DB)', (
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobtrack-qa-e2e-'));
     const dbPath = path.join(tempDir, 'e2e.db');
     db = initDatabase(dbPath);
-    const app = createApp({ db });
+    emailTransport = createMockEmailTransport();
+    const app = createApp({ db, emailTransport });
 
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -83,7 +86,18 @@ describe('End-to-End Multi-User HTTP Workflow (Live Server + File SQLite DB)', (
       },
     });
     assert.equal(regA.status, 201);
-    let tokenA = regA.data.token;
+    assert.equal(regA.data.requiresVerification, true);
+    assert.equal(regA.data.token, undefined);
+
+    const verifyA = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'elena@example.com',
+        code: emailTransport.getLatestCode('elena@example.com'),
+      },
+    });
+    assert.equal(verifyA.status, 200);
+    let tokenA = verifyA.data.token;
 
     const profA = await apiRequest(baseUrl, '/api/auth/profile', {
       method: 'PATCH',
@@ -190,7 +204,15 @@ describe('End-to-End Multi-User HTTP Workflow (Live Server + File SQLite DB)', (
       },
     });
     assert.equal(regB.status, 201);
-    const tokenB = regB.data.token;
+    const verifyB = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'marcus@example.com',
+        code: emailTransport.getLatestCode('marcus@example.com'),
+      },
+    });
+    assert.equal(verifyB.status, 200);
+    const tokenB = verifyB.data.token;
 
     const appB = await apiRequest(baseUrl, '/api/applications', {
       method: 'POST',

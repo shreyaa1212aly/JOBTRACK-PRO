@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { extractFieldErrors } from '../api/client.js';
+import { GlowCard } from '../components/common/GlowCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 
 export function RegisterPage() {
   const { isAuthenticated, loading, register } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [values, setValues] = useState({
@@ -68,14 +71,27 @@ export function RegisterPage() {
     setFieldErrors({});
 
     try {
-      await register({
+      const res = await register({
         name,
         email,
         password: values.password,
         target_role: targetRole,
         location,
       });
-      navigate('/dashboard', { replace: true });
+      toast.success(
+        'Verification code sent',
+        `Enter the 6-digit code sent to ${res?.user?.email || email}.`
+      );
+      navigate('/verify-email', {
+        replace: true,
+        state: {
+          email: res?.user?.email || email.toLowerCase(),
+          source: 'register',
+          emailSent: Boolean(res?.emailSent),
+          expiresInMinutes: res?.expiresInMinutes || 10,
+          resendCooldownSeconds: res?.resendCooldownSeconds || 60,
+        },
+      });
     } catch (err) {
       const mapped = extractFieldErrors(err);
       if (Object.keys(mapped).length > 0) {
@@ -89,7 +105,7 @@ export function RegisterPage() {
 
   return (
     <div className="auth-shell">
-      <div className="auth-card">
+      <GlowCard as="div" tilt={false} className="auth-card">
         <div className="auth-header">
           <div className="auth-logo" aria-hidden="true">
             JT
@@ -207,7 +223,7 @@ export function RegisterPage() {
         <div className="auth-footer">
           Already have an account? <Link to="/login">Sign in</Link>
         </div>
-      </div>
+      </GlowCard>
     </div>
   );
 }

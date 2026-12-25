@@ -9,6 +9,8 @@
   },
   "scripts": {
     "db:init": "node src/db/init.js",
+    "db:backup": "node src/db/backup.js backup",
+    "db:restore": "node src/db/backup.js restore",
     "admin:provision": "node src/db/provisionAdmin.js",
     "demo:seed": "node src/db/seedDemo.js",
     "dev": "node --watch-path=src src/server.js",
@@ -18,18 +20,18 @@
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "helmet": "^8.0.0",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "helmet": "^8.3.1",
     "jsonwebtoken": "^9.0.2",
     "mammoth": "^1.13.1",
     "morgan": "^1.10.0",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^1.4.5-lts.2",
     "node-cron": "^3.0.3",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^6.10.1",
     "pdf-parse": "^2.4.5",
-    "pdfkit": "^0.15.0",
-    "zod": "^3.24.1"
+    "pdfkit": "^0.15.2",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "supertest": "^7.0.0"

@@ -115,14 +115,18 @@ JWT_EXPIRES_IN=7d
 DB_PATH=./data/jobtrack.db
 VITE_API_BASE_URL=/api
 
-# Optional Email / SMTP (leave SMTP_HOST empty for safe local dev jsonTransport mode)
+# Email / SMTP (REQUIRED for real email ownership verification during registration/login)
 EMAIL_ENABLED=true
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=Job Track Pro <no-reply@jobtrack.local>
+SMTP_HOST=smtp.resend.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=resend
+SMTP_PASS=your-smtp-or-app-password
+SMTP_FROM=Job Track Pro <no-reply@yourdomain.com>
+EMAIL_VERIFICATION_OTP_EXPIRY_MINUTES=10
+EMAIL_VERIFICATION_COOLDOWN_SECONDS=60
+EMAIL_VERIFICATION_MAX_ATTEMPTS=5
+APP_BASE_URL=http://localhost:5173
 
 # Reminder Scheduler
 REMINDER_CRON_SCHEDULE=*/1 * * * *
@@ -133,7 +137,7 @@ UPLOAD_DIR=./data/uploads
 MAX_DOCUMENT_SIZE_MB=5
 ```
 
-> **Note:** When `NODE_ENV=production`, `JWT_SECRET` must be explicitly configured or the server will refuse to start. When `SMTP_HOST` is omitted, `nodemailer` runs in safe local `jsonTransport` mode (`email_status: "dev_logged"`) without external network calls. Reminder emails are sent strictly to the candidate's own account email (`user.email`), never to recruiters or interviewers.
+> **Note:** When `NODE_ENV=production`, `JWT_SECRET` must be explicitly configured or the server will refuse to start. Real email verification (`POST /api/auth/register`, `POST /api/auth/resend-verification`) requires real SMTP credentials (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) and returns `503 EMAIL_SERVICE_NOT_CONFIGURED` if unconfigured (it never fakes verification codes). For local/dev reminder emails when `SMTP_HOST` is omitted, `sendReminderEmail` falls back to `jsonTransport` (`email_status: "dev_logged"`).
 
 ### 3. Initialize the SQLite Database
 
@@ -141,7 +145,7 @@ MAX_DOCUMENT_SIZE_MB=5
 npm run db:init
 ```
 
-This creates `backend/data/jobtrack.db` (WAL mode, foreign keys enabled) and applies `001_initial_schema`, `002_interviews`, `003_timezone_reminders_notifications`, `004_documents`, `005_recruiter_contacts`, and `006_admin_rbac` idempotently (upgrading existing databases non-destructively with `users.timezone = 'Asia/Kolkata'`, `users.role = 'candidate'`, and `users.account_status = 'active'`).
+This creates `backend/data/jobtrack.db` (WAL mode, foreign keys enabled) and applies `001_initial_schema` through `007_email_verification` idempotently (upgrading existing databases non-destructively with `users.timezone = 'Asia/Kolkata'`, `users.role = 'candidate'`, `users.account_status = 'active'`, and `users.email_verified = 0` so existing accounts verify their email on next login).
 
 ### 3.1 Provision a Local Administrator (Optional)
 

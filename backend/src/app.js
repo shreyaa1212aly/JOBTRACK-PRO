@@ -18,12 +18,17 @@ import contactRoutes from './routes/contactRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import exportRoutes from './routes/exportRoutes.js';
 import { createCopilotRoutes } from './routes/copilotRoutes.js';
+import { createInterviewTrainerRoutes } from './routes/interviewTrainerRoutes.js';
+import { createResumeMatcherRoutes } from './routes/resumeMatcherRoutes.js';
 
 export function createApp({
   db,
   uploadDir,
   corsOrigin = env.corsOrigin,
   copilotOptions = {},
+  interviewTrainerOptions = {},
+  resumeMatcherOptions = {},
+  emailTransport = null,
 } = {}) {
   const app = express();
   const database = db || getDb(env.dbPath);
@@ -33,6 +38,12 @@ export function createApp({
   app.locals.copilotProviderOptions = copilotOptions.providerOptions || {};
   app.locals.copilotExtractionOptions = copilotOptions.extractionOptions || {};
   app.locals.copilotSttOptions = copilotOptions.sttOptions || {};
+  app.locals.interviewTrainerProviderOptions = interviewTrainerOptions.providerOptions || {};
+  app.locals.interviewTrainerExtractionOptions = interviewTrainerOptions.extractionOptions || {};
+  app.locals.interviewTrainerSttOptions = interviewTrainerOptions.sttOptions || {};
+  app.locals.resumeMatcherProviderOptions = resumeMatcherOptions.providerOptions || {};
+  app.locals.resumeMatcherExtractionOptions = resumeMatcherOptions.extractionOptions || {};
+  app.locals.emailTransport = emailTransport;
 
   app.use(
     helmet({
@@ -89,6 +100,8 @@ export function createApp({
   app.use('/api/admin', adminRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/copilot', createCopilotRoutes(copilotOptions));
+  app.use('/api/interview-trainer', createInterviewTrainerRoutes(interviewTrainerOptions));
+  app.use('/api/resume-matcher', createResumeMatcherRoutes(resumeMatcherOptions));
 
   const indexHtmlPath = path.join(env.frontendDistDir, 'index.html');
   if (env.serveFrontend && fs.existsSync(indexHtmlPath)) {

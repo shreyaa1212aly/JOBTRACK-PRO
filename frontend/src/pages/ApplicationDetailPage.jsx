@@ -342,6 +342,12 @@ export function ApplicationDetailPage() {
           <Link to={`/copilot?applicationId=${application.id}`} className="btn btn-primary btn-sm">
             Ask Copilot
           </Link>
+          <Link
+            to={`/resume-matcher?applicationId=${application.id}`}
+            className="btn btn-secondary btn-sm"
+          >
+            Match Resume
+          </Link>
           <button
             type="button"
             className="btn btn-secondary"

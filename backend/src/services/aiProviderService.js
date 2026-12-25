@@ -4,6 +4,13 @@ import { AppError } from '../middleware/errorHandler.js';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 function resolveGeminiConfig(overrides = {}) {
+  const provider =
+    overrides.provider !== undefined
+      ? String(overrides.provider || '').trim().toLowerCase()
+      : process.env.AI_PROVIDER !== undefined && process.env.AI_PROVIDER.trim() !== ''
+        ? process.env.AI_PROVIDER.trim().toLowerCase()
+        : env.aiProvider;
+
   const apiKey =
     overrides.apiKey !== undefined
       ? String(overrides.apiKey || '').trim()
@@ -28,11 +35,44 @@ function resolveGeminiConfig(overrides = {}) {
   const fetchFn = typeof overrides.fetchFn === 'function' ? overrides.fetchFn : globalThis.fetch;
 
   return {
+    provider: provider || 'gemini',
     apiKey,
     model: model || 'gemini-3.5-flash-lite',
     timeoutMs,
     maxOutputTokens,
     fetchFn,
+  };
+}
+
+/**
+ * Reports whether the configured AI provider is ready without exposing secrets.
+ *
+ * @param {object} [overrides]
+ * @returns {{ configured: boolean, provider: string, model: string, reason: string }}
+ */
+export function getAiProviderStatus(overrides = {}) {
+  const { provider, apiKey, model } = resolveGeminiConfig(overrides);
+  if (provider !== 'gemini') {
+    return {
+      configured: false,
+      provider,
+      model,
+      reason: `Unsupported AI_PROVIDER "${provider}". Set AI_PROVIDER=gemini.`,
+    };
+  }
+  if (!apiKey) {
+    return {
+      configured: false,
+      provider,
+      model,
+      reason: 'GEMINI_API_KEY is not configured on the server.',
+    };
+  }
+  return {
+    configured: true,
+    provider,
+    model,
+    reason: '',
   };
 }
 
@@ -95,15 +135,24 @@ export async function generateGeminiResponse({
   systemInstruction,
   contents,
   providerOptions = {},
+  generationConfig = {},
 }) {
-  const { apiKey, model, timeoutMs, maxOutputTokens, fetchFn } =
+  const { provider, apiKey, model, timeoutMs, maxOutputTokens, fetchFn } =
     resolveGeminiConfig(providerOptions);
+
+  if (provider !== 'gemini') {
+    throw new AppError(
+      503,
+      'AI_UNAVAILABLE',
+      `Configured AI_PROVIDER "${provider}" is unsupported. Configure AI_PROVIDER=gemini.`
+    );
+  }
 
   if (!apiKey) {
     throw new AppError(
       503,
       'AI_UNAVAILABLE',
-      'AI Career Copilot is currently unavailable because GEMINI_API_KEY is not configured.'
+      'AI service is currently unavailable because GEMINI_API_KEY is not configured.'
     );
   }
 
@@ -133,6 +182,7 @@ export async function generateGeminiResponse({
         generationConfig: {
           temperature: 0.4,
           maxOutputTokens,
+          ...generationConfig,
         },
       }),
       signal: controller.signal,
@@ -142,7 +192,7 @@ export async function generateGeminiResponse({
       throw new AppError(
         504,
         'AI_TIMEOUT',
-        'AI Career Copilot request timed out. Please try again.'
+        'AI request timed out. Please try again.'
       );
     }
     throw new AppError(
@@ -162,10 +212,13 @@ export async function generateGeminiResponse({
         'AI provider rate limit reached. Please wait a moment before trying again.'
       );
     }
+    if (env.nodeEnv !== 'test') {
+      console.error(`[aiProviderService] Gemini upstream HTTP ${response.status}`);
+    }
     throw new AppError(
       502,
       'AI_UPSTREAM_ERROR',
-      'AI Career Copilot could not generate a response right now.'
+      'AI provider could not generate a response right now.'
     );
   }
 
@@ -176,7 +229,7 @@ export async function generateGeminiResponse({
     throw new AppError(
       502,
       'AI_UPSTREAM_ERROR',
-      'AI Career Copilot received an invalid response from the AI provider.'
+      'AI provider returned an invalid JSON payload.'
     );
   }
 
@@ -185,5 +238,77 @@ export async function generateGeminiResponse({
     reply,
     provider: 'gemini',
     model,
+  };
+}
+
+function stripJsonCodeFences(rawText) {
+  const trimmed = String(rawText || '').trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  if (fenced) {
+    return fenced[1].trim();
+  }
+  return trimmed;
+}
+
+/**
+ * Generates a structured JSON response from Gemini and validates it against a Zod schema.
+ * Never fabricates fallback objects if parsing or validation fails.
+ *
+ * @template T
+ * @param {object} params
+ * @param {string} params.systemInstruction
+ * @param {Array<{ role: 'user' | 'model', parts: Array<{ text: string }> }>} params.contents
+ * @param {import('zod').ZodType<T>} params.schema
+ * @param {number} [params.temperature]
+ * @param {number} [params.maxOutputTokens]
+ * @param {object} [params.providerOptions]
+ * @returns {Promise<{ data: T, provider: string, model: string }>}
+ */
+export async function generateGeminiJsonResponse({
+  systemInstruction,
+  contents,
+  schema,
+  temperature = 0.3,
+  maxOutputTokens = 1400,
+  providerOptions = {},
+}) {
+  const result = await generateGeminiResponse({
+    systemInstruction,
+    contents,
+    providerOptions: {
+      maxOutputTokens,
+      ...providerOptions,
+    },
+    generationConfig: {
+      temperature,
+      responseMimeType: 'application/json',
+    },
+  });
+
+  const cleaned = stripJsonCodeFences(result.reply);
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new AppError(
+      502,
+      'AI_INVALID_RESPONSE',
+      'AI returned an unreadable structured response. Please try again.'
+    );
+  }
+
+  const validated = schema.safeParse(parsed);
+  if (!validated.success) {
+    throw new AppError(
+      502,
+      'AI_INVALID_RESPONSE',
+      'AI returned an incomplete structured response. Please try again.'
+    );
+  }
+
+  return {
+    data: validated.data,
+    provider: result.provider,
+    model: result.model,
   };
 }

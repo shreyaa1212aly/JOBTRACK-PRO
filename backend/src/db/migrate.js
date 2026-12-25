@@ -12,6 +12,11 @@ const TIMEZONE_REMINDERS_MIGRATION_VERSION = '003_timezone_reminders_notificatio
 const DOCUMENTS_MIGRATION_VERSION = '004_documents';
 const RECRUITER_CONTACTS_MIGRATION_VERSION = '005_recruiter_contacts';
 const ADMIN_RBAC_MIGRATION_VERSION = '006_admin_rbac';
+const EMAIL_VERIFICATION_MIGRATION_VERSION = '007_email_verification';
+const INTERVIEW_TRAINER_MIGRATION_VERSION = '008_ai_interview_trainer';
+const INTERVIEW_TRAINER_VOICE_MIGRATION_VERSION = '009_interview_trainer_voice_mode';
+const RESUME_MATCHER_MIGRATION_VERSION = '010_resume_matcher';
+const SESSION_REVOCATION_MIGRATION_VERSION = '011_session_revocation';
 
 const INTERVIEWS_MIGRATION_SQL = `
 CREATE TABLE IF NOT EXISTS interviews (
@@ -191,6 +196,95 @@ CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, account_status);
 CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created ON admin_audit_logs(created_at DESC, id DESC);
 `;
 
+const EMAIL_VERIFICATION_MIGRATION_SQL = `
+CREATE TABLE IF NOT EXISTS email_verifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  otp_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_verifications_user_created ON email_verifications(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_email_verifications_email_active ON email_verifications(email, consumed_at, expires_at);
+`;
+
+const INTERVIEW_TRAINER_MIGRATION_SQL = `
+CREATE TABLE IF NOT EXISTS interview_trainer_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  application_id INTEGER REFERENCES job_applications(id) ON DELETE SET NULL,
+  document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+  target_role TEXT NOT NULL,
+  experience_level TEXT NOT NULL CHECK (experience_level IN ('entry', 'mid', 'senior', 'lead')),
+  interview_type TEXT NOT NULL CHECK (interview_type IN ('HR', 'Technical', 'Behavioral', 'Software Development', 'DSA', 'AI/ML', 'System Design')),
+  difficulty TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
+  question_count INTEGER NOT NULL DEFAULT 5 CHECK (question_count >= 3 AND question_count <= 10),
+  job_description TEXT NOT NULL DEFAULT '',
+  resume_filename TEXT NOT NULL DEFAULT '',
+  resume_excerpt TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed', 'abandoned')),
+  overall_score INTEGER CHECK (overall_score IS NULL OR (overall_score >= 0 AND overall_score <= 100)),
+  communication_score INTEGER CHECK (communication_score IS NULL OR (communication_score >= 0 AND communication_score <= 100)),
+  technical_accuracy_score INTEGER CHECK (technical_accuracy_score IS NULL OR (technical_accuracy_score >= 0 AND technical_accuracy_score <= 100)),
+  relevance_score INTEGER CHECK (relevance_score IS NULL OR (relevance_score >= 0 AND relevance_score <= 100)),
+  final_report_json TEXT NOT NULL DEFAULT '{}',
+  started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  completed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS interview_trainer_turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL REFERENCES interview_trainer_sessions(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  turn_index INTEGER NOT NULL CHECK (turn_index >= 1),
+  question_text TEXT NOT NULL,
+  question_topic TEXT NOT NULL DEFAULT '',
+  is_follow_up INTEGER NOT NULL DEFAULT 0 CHECK (is_follow_up IN (0, 1)),
+  user_answer TEXT,
+  answer_source TEXT NOT NULL DEFAULT 'text' CHECK (answer_source IN ('text', 'voice')),
+  overall_score INTEGER CHECK (overall_score IS NULL OR (overall_score >= 0 AND overall_score <= 100)),
+  communication_score INTEGER CHECK (communication_score IS NULL OR (communication_score >= 0 AND communication_score <= 100)),
+  technical_accuracy_score INTEGER CHECK (technical_accuracy_score IS NULL OR (technical_accuracy_score >= 0 AND technical_accuracy_score <= 100)),
+  relevance_score INTEGER CHECK (relevance_score IS NULL OR (relevance_score >= 0 AND relevance_score <= 100)),
+  evaluation_json TEXT NOT NULL DEFAULT '{}',
+  asked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  answered_at TEXT,
+  UNIQUE(session_id, turn_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_trainer_sessions_user_updated ON interview_trainer_sessions(user_id, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_trainer_sessions_user_status ON interview_trainer_sessions(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_trainer_turns_session_idx ON interview_trainer_turns(session_id, turn_index ASC);
+`;
+
+const RESUME_MATCHER_MIGRATION_SQL = `
+CREATE TABLE IF NOT EXISTS resume_match_analyses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+  application_id INTEGER REFERENCES job_applications(id) ON DELETE SET NULL,
+  resume_filename TEXT NOT NULL DEFAULT '',
+  resume_excerpt TEXT NOT NULL DEFAULT '',
+  parsed_resume_json TEXT NOT NULL DEFAULT '{}',
+  target_role TEXT NOT NULL DEFAULT '',
+  company_name TEXT NOT NULL DEFAULT '',
+  job_description TEXT NOT NULL,
+  compatibility_score INTEGER NOT NULL CHECK (compatibility_score >= 0 AND compatibility_score <= 100),
+  methodology_note TEXT NOT NULL DEFAULT '',
+  analysis_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_resume_matches_user_created ON resume_match_analyses(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_resume_matches_app_id ON resume_match_analyses(application_id);
+`;
+
 function ensureColumn(conn, tableName, columnName, alterSql) {
   const columns = conn.prepare(`PRAGMA table_info(${tableName})`).all();
   if (!columns.some((col) => col.name === columnName)) {
@@ -285,8 +379,60 @@ export function runMigrations(db) {
       appliedVersions.push(ADMIN_RBAC_MIGRATION_VERSION);
     }
 
+    if (!checkStmt.get(EMAIL_VERIFICATION_MIGRATION_VERSION)) {
+      ensureColumn(
+        conn,
+        'users',
+        'email_verified',
+        'ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0 CHECK (email_verified IN (0, 1));'
+      );
+      ensureColumn(
+        conn,
+        'users',
+        'email_verified_at',
+        'ALTER TABLE users ADD COLUMN email_verified_at TEXT;'
+      );
+      conn.exec(EMAIL_VERIFICATION_MIGRATION_SQL);
+      insertStmt.run(EMAIL_VERIFICATION_MIGRATION_VERSION);
+      appliedVersions.push(EMAIL_VERIFICATION_MIGRATION_VERSION);
+    }
+
+    if (!checkStmt.get(INTERVIEW_TRAINER_MIGRATION_VERSION)) {
+      conn.exec(INTERVIEW_TRAINER_MIGRATION_SQL);
+      insertStmt.run(INTERVIEW_TRAINER_MIGRATION_VERSION);
+      appliedVersions.push(INTERVIEW_TRAINER_MIGRATION_VERSION);
+    }
+
+    if (!checkStmt.get(INTERVIEW_TRAINER_VOICE_MIGRATION_VERSION)) {
+      ensureColumn(
+        conn,
+        'interview_trainer_sessions',
+        'preferred_mode',
+        "ALTER TABLE interview_trainer_sessions ADD COLUMN preferred_mode TEXT NOT NULL DEFAULT 'text' CHECK (preferred_mode IN ('text', 'voice'));"
+      );
+      insertStmt.run(INTERVIEW_TRAINER_VOICE_MIGRATION_VERSION);
+      appliedVersions.push(INTERVIEW_TRAINER_VOICE_MIGRATION_VERSION);
+    }
+
+    if (!checkStmt.get(RESUME_MATCHER_MIGRATION_VERSION)) {
+      conn.exec(RESUME_MATCHER_MIGRATION_SQL);
+      insertStmt.run(RESUME_MATCHER_MIGRATION_VERSION);
+      appliedVersions.push(RESUME_MATCHER_MIGRATION_VERSION);
+    }
+
+    if (!checkStmt.get(SESSION_REVOCATION_MIGRATION_VERSION)) {
+      ensureColumn(
+        conn,
+        'users',
+        'token_version',
+        'ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1 CHECK (token_version >= 1);'
+      );
+      insertStmt.run(SESSION_REVOCATION_MIGRATION_VERSION);
+      appliedVersions.push(SESSION_REVOCATION_MIGRATION_VERSION);
+    }
+
     return {
-      version: ADMIN_RBAC_MIGRATION_VERSION,
+      version: SESSION_REVOCATION_MIGRATION_VERSION,
       applied: appliedVersions.length > 0,
       appliedVersions,
     };

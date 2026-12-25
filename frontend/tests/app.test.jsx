@@ -28,6 +28,7 @@ const SAMPLE_USER = {
   email: 'alex@example.com',
   target_role: 'Full-Stack Engineer',
   location: 'Seattle, WA',
+  email_verified: true,
   created_at: '2026-12-01T10:00:00.000Z',
   updated_at: '2026-12-01T10:00:00.000Z',
 };
@@ -244,10 +245,26 @@ describe('Job Track Pro Frontend UI', () => {
     expect(window.localStorage.getItem('jobtrack_token')).toBe('jwt-token-123');
   });
 
-  it('registers a new account and displays empty dashboard & upcoming interviews states when user has 0 records', async () => {
+  it('registers a new account, requires email verification, and displays empty dashboard states after verifying OTP', async () => {
     const fetchMock = vi.fn(async (url, options = {}) => {
       if (url === '/api/auth/register' && options.method === 'POST') {
-        return jsonResponse({ user: SAMPLE_USER, token: 'jwt-new-user' }, 201);
+        return jsonResponse(
+          {
+            requiresVerification: true,
+            emailSent: true,
+            expiresInMinutes: 10,
+            resendCooldownSeconds: 60,
+            user: { ...SAMPLE_USER, email_verified: false },
+          },
+          201
+        );
+      }
+      if (url === '/api/auth/verify-email' && options.method === 'POST') {
+        return jsonResponse({
+          message: 'Email verified successfully.',
+          token: 'jwt-new-user',
+          user: { ...SAMPLE_USER, email_verified: true },
+        });
       }
       if (url === '/api/analytics/summary') {
         return jsonResponse({
@@ -295,10 +312,191 @@ describe('Job Track Pro Frontend UI', () => {
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'StrongPassword123' } });
     fireEvent.click(screen.getByRole('button', { name: /create account/i }));
 
+    // Routed to verification screen, NOT straight to dashboard
+    expect(await screen.findByRole('heading', { name: /verify your email/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('jobtrack_token')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/6-digit verification code/i), {
+      target: { value: '482913' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /verify email & continue/i }));
+
     expect(await screen.findByRole('heading', { name: /welcome back, alex rivera/i })).toBeInTheDocument();
     expect(await screen.findByText(/no applications yet/i)).toBeInTheDocument();
     expect(screen.getByText(/no upcoming interviews scheduled/i)).toBeInTheDocument();
     expect(screen.getByText(/no distribution data yet/i)).toBeInTheDocument();
+    expect(window.localStorage.getItem('jobtrack_token')).toBe('jwt-new-user');
+  });
+
+  it('shows SMTP configuration error on registration without faking verification and routes unverified login to VerifyEmailPage', async () => {
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/auth/register' && options.method === 'POST') {
+        return jsonResponse(
+          {
+            error: {
+              code: 'EMAIL_SERVICE_NOT_CONFIGURED',
+              message: 'Email verification is unavailable because SMTP email delivery is not configured on the server.',
+              details: [],
+            },
+          },
+          503
+        );
+      }
+      if (url === '/api/auth/login' && options.method === 'POST') {
+        return jsonResponse(
+          {
+            error: {
+              code: 'EMAIL_NOT_VERIFIED',
+              message: 'Please verify your email address before signing in.',
+              details: [
+                {
+                  field: 'email',
+                  email: 'legacy@example.com',
+                  requiresVerification: true,
+                  verificationSent: false,
+                  deliveryErrorCode: 'EMAIL_SERVICE_NOT_CONFIGURED',
+                  deliveryError: 'SMTP_HOST is not configured on the server.',
+                },
+              ],
+            },
+          },
+          403
+        );
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = renderAt(['/register']);
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'Alex Rivera' } });
+    fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: 'alex@example.com' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'StrongPassword123' } });
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByText(/smtp email delivery is not configured/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /create your account/i })).toBeInTheDocument();
+    unmount();
+
+    renderAt(['/login']);
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: 'legacy@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: 'LegacyPassword123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(await screen.findByRole('heading', { name: /verify your email/i })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('legacy@example.com')).toBeInTheDocument();
+    expect(screen.getByText(/smtp_host is not configured/i)).toBeInTheDocument();
+  });
+
+  it('handles expired verification codes and resend verification flow on VerifyEmailPage', async () => {
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/auth/verify-email' && options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        if (body.code === '111111') {
+          return jsonResponse(
+            {
+              error: {
+                code: 'VERIFICATION_CODE_EXPIRED',
+                message: 'This verification code has expired. Please request a new code.',
+                details: [],
+              },
+            },
+            410
+          );
+        }
+        return jsonResponse({
+          message: 'Email verified successfully.',
+          token: 'jwt-verified-after-resend',
+          user: { ...SAMPLE_USER, email_verified: true },
+        });
+      }
+      if (url === '/api/auth/resend-verification' && options.method === 'POST') {
+        return jsonResponse({
+          emailSent: true,
+          message: 'A new verification code has been sent to alex@example.com.',
+          expiresInMinutes: 10,
+          resendCooldownSeconds: 60,
+        });
+      }
+      if (url === '/api/analytics/summary') {
+        return jsonResponse({ summary: SAMPLE_SUMMARY });
+      }
+      if (url === '/api/analytics/distribution') {
+        return jsonResponse(SAMPLE_DISTRIBUTION);
+      }
+      if (url === '/api/analytics/trends?months=6') {
+        return jsonResponse(SAMPLE_TRENDS);
+      }
+      if (url.startsWith('/api/interviews/upcoming')) {
+        return jsonResponse({ interviews: [] });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({ applications: [], pagination: { page: 1, limit: 5, total: 0, totalPages: 0 } });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/verify-email?email=alex@example.com']);
+
+    fireEvent.change(screen.getByLabelText(/6-digit verification code/i), {
+      target: { value: '111111' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /verify email & continue/i }));
+
+    expect(await screen.findByText(/this verification code has expired/i)).toBeInTheDocument();
+    const sendNewBtn = screen.getByRole('button', { name: /send new code/i });
+    fireEvent.click(sendNewBtn);
+
+    expect(await screen.findByText(/a new verification code has been sent to alex@example.com/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /resend code \(60s\)/i })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(/6-digit verification code/i), {
+      target: { value: '654321' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /verify email & continue/i }));
+
+    expect(await screen.findByRole('heading', { name: /welcome back, alex rivera/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('jobtrack_token')).toBe('jwt-verified-after-resend');
+  });
+
+  it('blocks dashboard access if stored token belongs to an unverified user or login returns unverified payload', async () => {
+    // 1. Pre-existing token for an unverified user -> /api/auth/me returns 403 or unverified user -> cleared & blocked from dashboard
+    window.localStorage.setItem('jobtrack_token', 'stale-unverified-jwt');
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: { ...SAMPLE_USER, email_verified: 0 } });
+      }
+      if (url === '/api/auth/login' && options.method === 'POST') {
+        return jsonResponse({
+          token: 'unexpected-unverified-jwt',
+          user: { ...SAMPLE_USER, email_verified: false },
+        });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = renderAt(['/dashboard']);
+    expect(await screen.findByRole('heading', { name: /sign in to job track pro/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('jobtrack_token')).toBeNull();
+    unmount();
+
+    // 2. Even if /login ever received an unverified user payload, AuthContext rejects it and redirects to /verify-email
+    renderAt(['/login']);
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: 'alex@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: 'StrongPassword123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(await screen.findByRole('heading', { name: /verify your email/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('jobtrack_token')).toBeNull();
   });
 
   it('supports creating, toggling board view, updating status, and deleting applications on ApplicationsPage', async () => {
@@ -945,6 +1143,49 @@ describe('Job Track Pro Frontend UI', () => {
         body: expect.stringContaining('America/New_York'),
       })
     );
+  });
+
+  it('rotates stored session token when changing password on ProfilePage and keeps user signed in', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-pre-password-change');
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      const method = (options.method || 'GET').toUpperCase();
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: { ...SAMPLE_USER, timezone: 'Asia/Kolkata' } });
+      }
+      if (url === '/api/notifications/unread-count') {
+        return jsonResponse({ unreadCount: 0 });
+      }
+      if (url === '/api/documents?document_type=resume') {
+        return jsonResponse({ documents: [] });
+      }
+      if (url === '/api/auth/password' && method === 'PATCH') {
+        return jsonResponse({
+          message: 'Password updated successfully',
+          token: 'jwt-rotated-post-password-change',
+          user: { ...SAMPLE_USER, timezone: 'Asia/Kolkata' },
+        });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/profile']);
+
+    await screen.findByRole('heading', { name: /profile/i });
+    fireEvent.change(screen.getByLabelText(/current password/i), {
+      target: { value: 'OldPassword123' },
+    });
+    fireEvent.change(screen.getByLabelText(/^new password/i), {
+      target: { value: 'NewPassword456' },
+    });
+    fireEvent.change(screen.getByLabelText(/confirm new password/i), {
+      target: { value: 'NewPassword456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /update password/i }));
+
+    expect(await screen.findByText(/password updated successfully/i)).toBeInTheDocument();
+    expect(window.localStorage.getItem('jobtrack_token')).toBe('jwt-rotated-post-password-change');
   });
 
   it('supports DocumentsPage filtering, upload validation, default toggle, version history upload, download, rename, and delete', async () => {
@@ -1761,6 +2002,7 @@ describe('Job Track Pro Frontend UI', () => {
       email: 'admin@example.com',
       role: 'admin',
       account_status: 'active',
+      email_verified: true,
       timezone: 'Asia/Kolkata',
     };
     let usersList = [
@@ -2654,5 +2896,914 @@ describe('Job Track Pro Frontend UI', () => {
         value: originalAudioContext,
       });
     }
+  });
+
+  it('supports AI Interview Trainer setup, live Q&A session, results dashboard, and interview history', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-trainer-user');
+
+    let activeSession = null;
+    let sessionTurns = [];
+    const sessionsHistory = [
+      {
+        id: 1,
+        target_role: 'Frontend Engineer',
+        experience_level: 'mid',
+        interview_type: 'HR',
+        difficulty: 'easy',
+        question_count: 3,
+        status: 'completed',
+        overall_score: 76,
+        communication_score: 80,
+        technical_accuracy_score: null,
+        relevance_score: 74,
+        answered_count: 3,
+        final_report: {
+          summary: 'Clear HR communication.',
+          readiness_level: 'developing',
+          strengths: ['Warm tone'],
+          weaknesses: ['Short examples'],
+          recommendations: ['Use STAR metrics'],
+        },
+        created_at: '2026-12-20T10:00:00.000Z',
+        updated_at: '2026-12-20T10:15:00.000Z',
+      },
+    ];
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: SAMPLE_USER });
+      }
+      if (url === '/api/notifications/unread-count') {
+        return jsonResponse({ unreadCount: 0 });
+      }
+      if (url === '/api/interview-trainer/status') {
+        return jsonResponse({
+          configured: true,
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          reason: '',
+        });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({ applications: SAMPLE_APPLICATIONS, pagination: { page: 1, limit: 50, total: 2, totalPages: 1 } });
+      }
+      if (url === '/api/documents') {
+        return jsonResponse({ documents: [] });
+      }
+      if (url.startsWith('/api/interview-trainer/sessions') && method === 'GET') {
+        if (url === '/api/interview-trainer/sessions/2') {
+          return jsonResponse({
+            session: activeSession,
+            turns: sessionTurns,
+            currentTurn: null,
+          });
+        }
+        return jsonResponse({
+          sessions: activeSession ? [activeSession, ...sessionsHistory] : sessionsHistory,
+          summary: {
+            totalSessions: activeSession ? 2 : 1,
+            completedCount: activeSession?.status === 'completed' ? 2 : 1,
+            averageScore: activeSession?.status === 'completed' ? 82 : 76,
+            bestScore: activeSession?.status === 'completed' ? 88 : 76,
+            latestScore: activeSession?.status === 'completed' ? 88 : 76,
+            scoreDelta: activeSession?.status === 'completed' ? 12 : null,
+            scoreTrend:
+              activeSession?.status === 'completed'
+                ? [
+                    { sessionId: 1, targetRole: 'Frontend Engineer', interviewType: 'HR', overallScore: 76 },
+                    { sessionId: 2, targetRole: 'Platform Engineer', interviewType: 'Technical', overallScore: 88 },
+                  ]
+                : [{ sessionId: 1, targetRole: 'Frontend Engineer', interviewType: 'HR', overallScore: 76 }],
+          },
+          pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
+        });
+      }
+      if (url === '/api/interview-trainer/sessions' && method === 'POST') {
+        const body = JSON.parse(options.body);
+        activeSession = {
+          id: 2,
+          target_role: body.target_role,
+          experience_level: body.experience_level,
+          interview_type: body.interview_type,
+          difficulty: body.difficulty,
+          question_count: body.question_count,
+          status: 'in_progress',
+          overall_score: null,
+          answered_count: 0,
+          created_at: '2026-12-24T10:00:00.000Z',
+          updated_at: '2026-12-24T10:00:00.000Z',
+        };
+        const q1 = {
+          id: 101,
+          session_id: 2,
+          turn_index: 1,
+          question_text: 'How would you optimize slow PostgreSQL queries in a high-traffic API?',
+          question_topic: 'Database Performance',
+          is_follow_up: false,
+          user_answer: null,
+          evaluation: null,
+        };
+        sessionTurns = [q1];
+        return jsonResponse({ session: activeSession, turns: sessionTurns, currentTurn: q1 }, 201);
+      }
+      if (url === '/api/interview-trainer/sessions/2/answer' && method === 'POST') {
+        const body = JSON.parse(options.body);
+        const eval1 = {
+          overall_score: 88,
+          communication_score: 90,
+          technical_accuracy_score: 87,
+          relevance_score: 88,
+          strengths: ['Covered EXPLAIN ANALYZE and composite indexes'],
+          weaknesses: ['Could mention connection pooling'],
+          feedback: 'Strong practical database tuning answer.',
+          suggested_answer: 'Discuss EXPLAIN ANALYZE, indexing trade-offs, and read replicas.',
+          recommendations: ['Mention query plan regression checks'],
+        };
+        sessionTurns = [
+          {
+            ...sessionTurns[0],
+            user_answer: body.answer,
+            overall_score: 88,
+            communication_score: 90,
+            technical_accuracy_score: 87,
+            relevance_score: 88,
+            evaluation: eval1,
+          },
+        ];
+        const q2 = {
+          id: 102,
+          session_id: 2,
+          turn_index: 2,
+          question_text: 'When would a composite index hurt write throughput?',
+          question_topic: 'Indexing Follow-Up',
+          is_follow_up: true,
+          user_answer: null,
+          evaluation: null,
+        };
+        sessionTurns.push(q2);
+        return jsonResponse({
+          session: { ...activeSession, answered_count: 1 },
+          turns: sessionTurns,
+          currentTurn: q2,
+        });
+      }
+      if (url === '/api/interview-trainer/sessions/2/finish' && method === 'POST') {
+        activeSession = {
+          ...activeSession,
+          status: 'completed',
+          overall_score: 88,
+          communication_score: 90,
+          technical_accuracy_score: 87,
+          relevance_score: 88,
+          answered_count: 1,
+          final_report: {
+            summary: 'Solid technical precision on database optimization.',
+            readiness_level: 'interview_ready',
+            strengths: ['Deep indexing knowledge'],
+            weaknesses: ['Add connection pool sizing'],
+            recommendations: ['Practice system-level trade-offs'],
+          },
+        };
+        sessionTurns = [sessionTurns[0]];
+        return jsonResponse({ session: activeSession, turns: sessionTurns, currentTurn: null });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/interview-trainer']);
+
+    expect(await screen.findByRole('heading', { name: 'AI Interview Trainer' })).toBeInTheDocument();
+    expect(screen.getByText(/ready · gemini-3\.5-flash-lite/i)).toBeInTheDocument();
+
+    // Configure & start session
+    fireEvent.change(screen.getByLabelText(/target job role/i), {
+      target: { value: 'Platform Engineer' },
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Technical' }));
+    fireEvent.click(screen.getByRole('button', { name: /start mock interview/i }));
+
+    // Active question screen
+    expect(
+      await screen.findByText(/how would you optimize slow postgresql queries/i)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/your answer/i), {
+      target: { value: 'Inspect query plans with EXPLAIN ANALYZE and add selective composite indexes.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /submit & next question/i }));
+
+    // Follow-up question & evaluated answer feedback shown
+    expect(await screen.findByText(/when would a composite index hurt write throughput/i)).toBeInTheDocument();
+    expect(screen.getByText(/follow-up question/i)).toBeInTheDocument();
+    expect(screen.getByText(/strong practical database tuning answer/i)).toBeInTheDocument();
+
+    // Finish early via confirmation modal to view full results dashboard
+    fireEvent.click(screen.getByRole('button', { name: /finish & score interview/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /confirm & generate report/i }));
+    expect(await screen.findByText(/solid technical precision on database optimization/i)).toBeInTheDocument();
+    expect(screen.getByText(/interview ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/deep indexing knowledge/i)).toBeInTheDocument();
+
+    // Switch to History & Progress
+    fireEvent.click(screen.getByRole('button', { name: /view history & progress/i }));
+    expect(await screen.findByText(/score progression/i)).toBeInTheDocument();
+    expect(screen.getByText('+12 pts')).toBeInTheDocument();
+    expect(screen.getByText('Frontend Engineer')).toBeInTheDocument();
+  });
+
+  it('displays AI provider unconfigured state gracefully on InterviewTrainerPage when status is unconfigured', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-trainer-off');
+
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/auth/me') return jsonResponse({ user: SAMPLE_USER });
+      if (url === '/api/notifications/unread-count') return jsonResponse({ unreadCount: 0 });
+      if (url === '/api/interview-trainer/status') {
+        return jsonResponse({
+          configured: false,
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          reason: 'GEMINI_API_KEY is not configured on the server.',
+        });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({ applications: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 1 } });
+      }
+      if (url === '/api/documents') return jsonResponse({ documents: [] });
+      if (url.startsWith('/api/interview-trainer/sessions')) {
+        return jsonResponse({
+          sessions: [],
+          summary: { totalSessions: 0, completedCount: 0, averageScore: null, bestScore: null, latestScore: null, scoreDelta: null, scoreTrend: [] },
+          pagination: { page: 1, limit: 25, total: 0, totalPages: 1 },
+        });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/interview-trainer']);
+
+    expect(await screen.findByText(/ai provider unconfigured/i)).toBeInTheDocument();
+    expect(screen.getByText(/gemini_api_key is not configured on the server/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /start mock interview/i })).toBeDisabled();
+  });
+
+  it('supports Voice Mode interview setup, question TTS playback, mic pause/resume/transcribe, edit/submit, and mode switching', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-trainer-voice');
+
+    const originalMediaDevices = navigator.mediaDevices;
+    const originalAudioContext = window.AudioContext;
+    const originalAudio = globalThis.Audio;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
+    let denyMic = true;
+    const trackStopMock = vi.fn();
+    const audioCloseMock = vi.fn().mockResolvedValue(undefined);
+    const audioSuspendMock = vi.fn().mockResolvedValue(undefined);
+    const audioResumeMock = vi.fn().mockResolvedValue(undefined);
+    const getUserMediaMock = vi.fn(async () => {
+      if (denyMic) {
+        const err = new Error('Permission denied');
+        err.name = 'NotAllowedError';
+        throw err;
+      }
+      return { getTracks: () => [{ stop: trackStopMock }] };
+    });
+
+    class MockAudioContext {
+      constructor() {
+        this.sampleRate = 16000;
+        this.state = 'running';
+        this.destination = {};
+      }
+      resume() {
+        this.state = 'running';
+        return audioResumeMock();
+      }
+      suspend() {
+        this.state = 'suspended';
+        return audioSuspendMock();
+      }
+      createMediaStreamSource() {
+        return { connect: vi.fn(), disconnect: vi.fn() };
+      }
+      createScriptProcessor() {
+        const node = {
+          onaudioprocess: null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        };
+        setTimeout(() => {
+          node.onaudioprocess?.({
+            inputBuffer: {
+              getChannelData: () => new Float32Array([0.1, -0.1, 0.2, -0.2]),
+            },
+          });
+        }, 0);
+        return node;
+      }
+      createGain() {
+        return { gain: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() };
+      }
+      close() {
+        this.state = 'closed';
+        return audioCloseMock();
+      }
+    }
+
+    const audioPlayMock = vi.fn().mockResolvedValue(undefined);
+    const audioPauseMock = vi.fn();
+    class MockAudioElement {
+      constructor() {
+        this.src = '';
+        this.onended = null;
+        this.onerror = null;
+      }
+      play() {
+        return audioPlayMock();
+      }
+      pause() {
+        audioPauseMock();
+      }
+    }
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: getUserMediaMock },
+    });
+    Object.defineProperty(window, 'AudioContext', {
+      configurable: true,
+      value: MockAudioContext,
+    });
+    globalThis.Audio = MockAudioElement;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-question-audio');
+    URL.revokeObjectURL = vi.fn();
+
+    let speakCalls = 0;
+    let transcribeCalls = 0;
+    let submittedPayload = null;
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      if (url === '/api/auth/me') return jsonResponse({ user: SAMPLE_USER });
+      if (url === '/api/notifications/unread-count') return jsonResponse({ unreadCount: 0 });
+      if (url === '/api/interview-trainer/status') {
+        return jsonResponse({
+          configured: true,
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          reason: '',
+          voice: {
+            configured: true,
+            sttConfigured: true,
+            ttsConfigured: true,
+            provider: 'gnani',
+            sttModel: 'prisma-v3.0',
+            ttsModel: 'timbre-v3.0',
+            ttsVoice: 'Shivani',
+            language: 'en-IN',
+            reason: '',
+          },
+        });
+      }
+      if (url.startsWith('/api/applications')) {
+        return jsonResponse({ applications: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 1 } });
+      }
+      if (url === '/api/documents') return jsonResponse({ documents: [] });
+      if (url.startsWith('/api/interview-trainer/sessions') && method === 'GET') {
+        return jsonResponse({
+          sessions: [],
+          summary: { totalSessions: 0, completedCount: 0, averageScore: null, bestScore: null, latestScore: null, scoreDelta: null, scoreTrend: [] },
+          pagination: { page: 1, limit: 25, total: 0, totalPages: 1 },
+        });
+      }
+      if (url === '/api/interview-trainer/sessions' && method === 'POST') {
+        const body = JSON.parse(options.body);
+        expect(body.preferred_mode).toBe('voice');
+        return jsonResponse(
+          {
+            session: {
+              id: 7,
+              target_role: body.target_role,
+              experience_level: body.experience_level,
+              interview_type: body.interview_type,
+              difficulty: body.difficulty,
+              question_count: body.question_count,
+              preferred_mode: 'voice',
+              status: 'in_progress',
+              answered_count: 0,
+            },
+            turns: [
+              {
+                id: 701,
+                session_id: 7,
+                turn_index: 1,
+                question_text: 'Tell me about a system outage you resolved.',
+                question_topic: 'Incident Response',
+                is_follow_up: false,
+                user_answer: null,
+              },
+            ],
+            currentTurn: {
+              id: 701,
+              session_id: 7,
+              turn_index: 1,
+              question_text: 'Tell me about a system outage you resolved.',
+              question_topic: 'Incident Response',
+              is_follow_up: false,
+              user_answer: null,
+            },
+          },
+          201
+        );
+      }
+      if (url === '/api/interview-trainer/voice/speak' && method === 'POST') {
+        speakCalls += 1;
+        return new Response(new Uint8Array([82, 73, 70, 70]), {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav' },
+        });
+      }
+      if (url === '/api/interview-trainer/voice/transcribe' && method === 'POST') {
+        transcribeCalls += 1;
+        return jsonResponse({
+          transcript: 'We isolated the memory leak and rolled back within ten minutes.',
+          provider: 'gnani',
+        });
+      }
+      if (url === '/api/interview-trainer/sessions/7/answer' && method === 'POST') {
+        submittedPayload = JSON.parse(options.body);
+        return jsonResponse({
+          session: {
+            id: 7,
+            target_role: 'SRE',
+            experience_level: 'mid',
+            interview_type: 'Behavioral',
+            difficulty: 'medium',
+            question_count: 3,
+            preferred_mode: 'voice',
+            status: 'in_progress',
+            answered_count: 1,
+          },
+          turns: [
+            {
+              id: 701,
+              turn_index: 1,
+              question_text: 'Tell me about a system outage you resolved.',
+              question_topic: 'Incident Response',
+              user_answer: submittedPayload.answer,
+              answer_source: submittedPayload.answer_source,
+              overall_score: 89,
+              communication_score: 91,
+              technical_accuracy_score: null,
+              relevance_score: 88,
+              evaluation: { feedback: 'Great calm triage narrative.' },
+            },
+            {
+              id: 702,
+              turn_index: 2,
+              question_text: 'What preventive action did your team add afterwards?',
+              question_topic: 'Postmortem',
+              is_follow_up: true,
+              user_answer: null,
+            },
+          ],
+          currentTurn: {
+            id: 702,
+            turn_index: 2,
+            question_text: 'What preventive action did your team add afterwards?',
+            question_topic: 'Postmortem',
+            is_follow_up: true,
+            user_answer: null,
+          },
+        });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      renderAt(['/interview-trainer']);
+      expect(await screen.findByRole('heading', { name: 'AI Interview Trainer' })).toBeInTheDocument();
+
+      // Select Voice Mode in setup
+      fireEvent.click(screen.getByRole('radio', { name: /voice mode/i }));
+      expect(await screen.findByText(/gnani voice ready/i)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/target job role/i), { target: { value: 'SRE' } });
+      fireEvent.click(screen.getByRole('radio', { name: 'Behavioral' }));
+      fireEvent.click(screen.getByRole('button', { name: /start mock interview/i }));
+
+      // Question spoken aloud automatically via Gnani TTS
+      expect(await screen.findByText(/tell me about a system outage you resolved/i)).toBeInTheDocument();
+      await waitFor(() => expect(speakCalls).toBe(1));
+      expect(screen.getByText(/ai interviewer speaking/i)).toBeInTheDocument();
+
+      // Mic permission denial handled gracefully
+      fireEvent.click(screen.getByRole('button', { name: /record answer/i }));
+      expect(await screen.findByText(/mic access denied/i)).toBeInTheDocument();
+
+      // Allow mic -> Start -> Pause -> Resume -> Stop & Transcribe
+      denyMic = false;
+      fireEvent.click(screen.getByRole('button', { name: /record answer/i }));
+      expect(await screen.findByText(/listening to your answer/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(await screen.findByText(/recording paused/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      expect(await screen.findByText(/listening to your answer/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /stop & transcribe/i }));
+      expect(await screen.findByText(/voice transcript/i)).toBeInTheDocument();
+      expect(transcribeCalls).toBe(1);
+
+      const answerInput = screen.getByLabelText(/transcribed answer/i);
+      expect(answerInput.value).toBe('We isolated the memory leak and rolled back within ten minutes.');
+
+      // Edit transcript before manual submit
+      fireEvent.change(answerInput, {
+        target: { value: `${answerInput.value} Added automated memory alerts.` },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /submit & next question/i }));
+
+      expect(await screen.findByText(/what preventive action did your team add afterwards/i)).toBeInTheDocument();
+      expect(submittedPayload.answer_source).toBe('voice');
+      expect(submittedPayload.turn_id).toBe(701);
+
+      // Switch to Text Mode mid-session
+      fireEvent.click(screen.getByRole('button', { name: /switch to text mode/i }));
+      expect(await screen.findByText(/your answer \(text mode\)/i)).toBeInTheDocument();
+      expect(trackStopMock).toHaveBeenCalled();
+      expect(audioCloseMock).toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: originalMediaDevices,
+      });
+      Object.defineProperty(window, 'AudioContext', {
+        configurable: true,
+        value: originalAudioContext,
+      });
+      globalThis.Audio = originalAudio;
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
+});
+
+describe('AI Resume & Job Matcher UI and Integrations', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('analyzes a resume, displays score disclaimer, copies bullet improvements, uploads a resume, deletes history, and hands off to Copilot & Trainer', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-matcher-user');
+
+    const docsStore = [
+      {
+        id: 701,
+        user_id: 1,
+        name: 'Core Resume',
+        document_type: 'resume',
+        is_default: true,
+        current_version: 1,
+        latestVersion: { id: 801, version_number: 1, original_filename: 'core-resume.pdf', file_size: 1024 },
+      },
+    ];
+    let analysesStore = [];
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const sampleAnalysis = {
+      id: 91,
+      user_id: 1,
+      document_id: 701,
+      application_id: 2,
+      resume_filename: 'core-resume.pdf',
+      target_role: 'Backend Engineer',
+      company_name: 'Orbit Systems',
+      job_description: 'Looking for a Backend Engineer skilled in Node.js, SQLite, and Redis caching.',
+      compatibility_score: 79,
+      score_disclaimer: 'Estimated AI compatibility score based on text alignment — not a guaranteed ATS outcome.',
+      parsed_resume: {
+        skills: ['Node.js', 'SQLite'],
+        education: ['B.S. Computer Science'],
+        projects: ['JobTrack Pro'],
+        experience: ['Built Express REST services.'],
+      },
+      scoring_methodology: {
+        summary: 'Weighted technical and experience alignment.',
+        weights: [
+          {
+            category: 'Technical Skills',
+            score: 80,
+            weight_pct: 60,
+            rationale: 'Strong Node.js and SQLite overlap; Redis missing.',
+          },
+          {
+            category: 'Experience Fit',
+            score: 78,
+            weight_pct: 40,
+            rationale: 'Solid REST backend experience.',
+          },
+        ],
+      },
+      skill_matches: [
+        {
+          skill: 'Node.js',
+          category: 'Backend',
+          match_level: 'matched',
+          score: 92,
+          evidence_in_resume: 'Built Express REST services.',
+          jd_requirement: 'Node.js backend development',
+        },
+        {
+          skill: 'Redis',
+          category: 'Caching',
+          match_level: 'missing',
+          score: 15,
+          evidence_in_resume: '',
+          jd_requirement: 'Redis caching strategies',
+        },
+      ],
+      matched_keywords: ['Node.js', 'SQLite'],
+      missing_keywords: ['Redis'],
+      strengths: ['Direct Node.js + SQLite architecture experience.'],
+      weaknesses: ['No Redis caching examples mentioned.'],
+      recommendations: ['Add caching or latency optimization examples where truthful.'],
+      bullet_improvements: [
+        {
+          target_section: 'Experience',
+          original_bullet: 'Built Express REST services.',
+          improved_bullet: 'Engineered modular Express REST services backed by SQLite with strict schema validation.',
+          rationale: 'Highlights backend rigor without fabricating metrics.',
+        },
+      ],
+      interview_prep_focus: {
+        recommended_type: 'System Design',
+        suggested_difficulty: 'medium',
+        focus_topics: ['Redis caching strategies', 'SQLite indexing'],
+        practice_questions: ['How would you add Redis read-through caching to an Express API?'],
+      },
+      created_at: '2026-12-25T10:00:00.000Z',
+    };
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: { ...SAMPLE_USER, timezone: 'Asia/Kolkata' } });
+      }
+      if (url === '/api/notifications/unread-count') {
+        return jsonResponse({ unreadCount: 0 });
+      }
+      if (url === '/api/resume-matcher/status') {
+        return jsonResponse({
+          configured: true,
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          reason: null,
+        });
+      }
+      if (url.startsWith('/api/documents') && method === 'GET') {
+        return jsonResponse({ documents: docsStore });
+      }
+      if (url === '/api/documents' && method === 'POST') {
+        const uploaded = {
+          id: 709,
+          user_id: 1,
+          name: 'Tailored Resume',
+          document_type: 'resume',
+          is_default: false,
+          current_version: 1,
+          latestVersion: { id: 809, version_number: 1, original_filename: 'tailored-resume.txt', file_size: 400 },
+        };
+        docsStore.unshift(uploaded);
+        return jsonResponse({ document: uploaded }, 201);
+      }
+      if (url.startsWith('/api/applications?') && method === 'GET') {
+        return jsonResponse({
+          applications: [
+            { id: 2, company: 'Orbit Systems', role_title: 'Backend Engineer', status: 'Applied' },
+          ],
+          pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+        });
+      }
+      if (url.startsWith('/api/resume-matcher/analyses') && method === 'GET') {
+        return jsonResponse({
+          analyses: analysesStore,
+          pagination: { page: 1, limit: 25, total: analysesStore.length, totalPages: 1 },
+        });
+      }
+      if (url === '/api/resume-matcher/analyze' && method === 'POST') {
+        analysesStore = [sampleAnalysis];
+        return jsonResponse({ analysis: sampleAnalysis }, 201);
+      }
+      if (url === '/api/resume-matcher/analyses/91' && method === 'DELETE') {
+        analysesStore = [];
+        return jsonResponse({ message: 'Resume match analysis deleted' });
+      }
+      if (url === '/api/interview-trainer/status') {
+        return jsonResponse({ configured: true, provider: 'gemini', model: 'gemini-3.5-flash-lite', voice: { sttConfigured: false, ttsConfigured: false } });
+      }
+      if (url.startsWith('/api/interview-trainer/sessions')) {
+        return jsonResponse({ sessions: [], summary: { totalCompleted: 0, averageScore: null } });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      renderAt(['/resume-matcher?applicationId=2']);
+
+      expect(await screen.findByRole('heading', { name: 'AI Resume & Job Matcher' })).toBeInTheDocument();
+      expect(screen.getByLabelText(/target role/i).value).toBe('Backend Engineer');
+      expect(screen.getByLabelText(/company name/i).value).toBe('Orbit Systems');
+
+      // Paste JD and submit analysis
+      fireEvent.change(screen.getByLabelText(/job description/i), {
+        target: { value: 'Looking for a Backend Engineer skilled in Node.js, SQLite, and Redis caching.' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /analyze compatibility/i }));
+
+      expect(await screen.findByText(/estimated ai compatibility score/i)).toBeInTheDocument();
+      expect(screen.getByText('79')).toBeInTheDocument();
+      expect(screen.getAllByText('Redis').length).toBeGreaterThanOrEqual(2);
+
+      // Copy improved bullet
+      fireEvent.click(screen.getByRole('button', { name: /copy improved bullet/i }));
+      await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith(
+        'Engineered modular Express REST services backed by SQLite with strict schema validation.'
+      ));
+
+      // Handoff to AI Interview Trainer preserves role, type, and missing-skills JD
+      fireEvent.click(screen.getByRole('button', { name: /practice missing skills in interview trainer/i }));
+      expect(await screen.findByRole('heading', { name: 'AI Interview Trainer' })).toBeInTheDocument();
+      expect(screen.getByText(/prefilled from resume match #91/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/target job role/i).value).toBe('Backend Engineer');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: originalClipboard,
+      });
+    }
+  });
+
+  it('shows unconfigured warning banner and links to Resume Matcher from ApplicationDetailPage', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-matcher-user');
+
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: { ...SAMPLE_USER, timezone: 'Asia/Kolkata' } });
+      }
+      if (url === '/api/notifications/unread-count') {
+        return jsonResponse({ unreadCount: 0 });
+      }
+      if (url === '/api/applications/2') {
+        return jsonResponse({
+          application: {
+            id: 2,
+            company: 'Orbit Systems',
+            role_title: 'Backend Engineer',
+            status: 'Applied',
+            work_mode: 'Remote',
+          },
+          history: [],
+          documents: [],
+        });
+      }
+      if (url === '/api/interviews?application_id=2') {
+        return jsonResponse({ interviews: [] });
+      }
+      if (url.startsWith('/api/documents')) {
+        return jsonResponse({ documents: [] });
+      }
+      if (url === '/api/resume-matcher/status') {
+        return jsonResponse({
+          configured: false,
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          reason: 'GEMINI_API_KEY is not configured on the server.',
+        });
+      }
+      if (url.startsWith('/api/applications?')) {
+        return jsonResponse({ applications: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 1 } });
+      }
+      if (url.startsWith('/api/resume-matcher/analyses')) {
+        return jsonResponse({ analyses: [], pagination: { page: 1, limit: 25, total: 0, totalPages: 1 } });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/applications/2']);
+    const matchLink = await screen.findByRole('link', { name: /match resume/i });
+    expect(matchLink).toHaveAttribute('href', '/resume-matcher?applicationId=2');
+
+    fireEvent.click(matchLink);
+    expect(await screen.findByRole('heading', { name: 'AI Resume & Job Matcher' })).toBeInTheDocument();
+    expect(await screen.findByText(/ai matching is currently unavailable/i)).toBeInTheDocument();
+  });
+
+  it('uses real document and application DTO contracts and renders modal upload errors inline', async () => {
+    window.localStorage.setItem('jobtrack_token', 'jwt-matcher-contract');
+
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      const method = (options.method || 'GET').toUpperCase();
+      if (url === '/api/auth/me') {
+        return jsonResponse({ user: { ...SAMPLE_USER, target_role: '', timezone: 'Asia/Kolkata' } });
+      }
+      if (url === '/api/notifications/unread-count') {
+        return jsonResponse({ unreadCount: 0 });
+      }
+      if (url === '/api/resume-matcher/status') {
+        return jsonResponse({
+          configured: true,
+          provider: 'gemini',
+          model: 'gemini-3.5-flash-lite',
+          reason: null,
+        });
+      }
+      if (url.startsWith('/api/documents') && method === 'GET') {
+        return jsonResponse({
+          documents: [
+            {
+              id: 301,
+              user_id: 1,
+              name: 'Platform Resume',
+              document_type: 'resume',
+              is_default: true,
+              current_version: 2,
+              latestVersion: {
+                id: 401,
+                version_number: 2,
+                original_filename: 'platform-cv.pdf',
+                file_size: 1240,
+              },
+            },
+          ],
+        });
+      }
+      if (url.startsWith('/api/applications?') && method === 'GET') {
+        return jsonResponse({
+          applications: [
+            { id: 9, company: 'Orbit Systems', role_title: 'Staff API Engineer', status: 'Interview' },
+          ],
+          pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+        });
+      }
+      if (url.startsWith('/api/resume-matcher/analyses') && method === 'GET') {
+        return jsonResponse({ analyses: [], pagination: { page: 1, limit: 25, total: 0, totalPages: 1 } });
+      }
+      if (url === '/api/documents' && method === 'POST') {
+        return jsonResponse(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Uploaded file failed validation.',
+              details: [{ field: 'file', message: 'Only PDF, DOCX, or TXT files are allowed.' }],
+            },
+          },
+          400
+        );
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found', details: [] } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAt(['/resume-matcher']);
+
+    expect(await screen.findByRole('heading', { name: 'AI Resume & Job Matcher' })).toBeInTheDocument();
+
+    const docSelect = screen.getByLabelText(/select resume/i);
+    expect(docSelect.textContent).toContain('Platform Resume');
+    expect(docSelect.textContent).toContain('platform-cv.pdf');
+    expect(docSelect.textContent).not.toContain('undefined');
+
+    const appSelect = screen.getByLabelText(/link job application/i);
+    expect(appSelect.textContent).toContain('Orbit Systems — Staff API Engineer');
+    fireEvent.change(appSelect, { target: { value: '9' } });
+    expect(screen.getByLabelText(/company name/i).value).toBe('Orbit Systems');
+    expect(screen.getByLabelText(/target role/i).value).toBe('Staff API Engineer');
+
+    // Open upload modal and trigger server-side validation error
+    fireEvent.click(screen.getByRole('button', { name: /upload new resume/i }));
+    const dialog = await screen.findByRole('dialog');
+    const fileInput = dialog.querySelector('input[type="file"]');
+    const validFile = new File(['hello resume'], 'resume.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /upload document/i }));
+
+    expect(await within(dialog).findByText('Uploaded file failed validation.')).toBeInTheDocument();
   });
 });

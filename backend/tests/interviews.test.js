@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-interviews-12345';
@@ -9,14 +10,14 @@ process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-interviews-12345';
 const { initDatabase, runMigrations } = await import('../src/db/migrate.js');
 const { createApp } = await import('../src/app.js');
 
+let activeEmailTransport;
+
 async function registerUser(app, email, name = 'Test User') {
-  const res = await request(app).post('/api/auth/register').send({
+  return registerAndVerifyUser(app, activeEmailTransport, {
     name,
     email,
     password: 'StrongPassword123',
   });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
 }
 
 async function createApplication(app, token, overrides = {}) {
@@ -45,7 +46,8 @@ describe('Phase 1 Migration & Interviews API (/api/interviews)', () => {
 
   beforeEach(async () => {
     db = initDatabase(':memory:');
-    app = createApp({ db });
+    activeEmailTransport = createMockEmailTransport();
+    app = createApp({ db, emailTransport: activeEmailTransport });
     userA = await registerUser(app, 'alice.interviews@example.com', 'Alice');
     userB = await registerUser(app, 'bob.interviews@example.com', 'Bob');
     appA1 = await createApplication(app, userA.token, {

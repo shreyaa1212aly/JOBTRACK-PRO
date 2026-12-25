@@ -95,7 +95,11 @@ async function request(path, options = {}) {
       errObj.message || payload?.message || `Request failed with status ${response.status}`;
     const details = errObj.details || [];
 
-    if (response.status === 401 && !skipUnauthorizedHandler && unauthorizedHandler) {
+    if (
+      (response.status === 401 || (response.status === 403 && code === 'EMAIL_NOT_VERIFIED')) &&
+      !skipUnauthorizedHandler &&
+      unauthorizedHandler
+    ) {
       unauthorizedHandler();
     }
 
@@ -117,10 +121,19 @@ function buildQuery(params = {}) {
 }
 
 export const authApi = {
+  emailStatus: () => request('/auth/email-status', { skipUnauthorizedHandler: true }),
   register: (data) =>
     request('/auth/register', { method: 'POST', body: data, skipUnauthorizedHandler: true }),
   login: (data) =>
     request('/auth/login', { method: 'POST', body: data, skipUnauthorizedHandler: true }),
+  verifyEmail: (data) =>
+    request('/auth/verify-email', { method: 'POST', body: data, skipUnauthorizedHandler: true }),
+  resendVerification: (data) =>
+    request('/auth/resend-verification', {
+      method: 'POST',
+      body: data,
+      skipUnauthorizedHandler: true,
+    }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
   updateProfile: (data) => request('/auth/profile', { method: 'PATCH', body: data }),
@@ -210,7 +223,10 @@ async function downloadAuthenticatedBlob(path, fallbackFilename) {
     const errObj = payload?.error || {};
     const code = errObj.code || (response.status === 401 ? 'UNAUTHORIZED' : 'REQUEST_ERROR');
     const message = errObj.message || `Download failed with status ${response.status}`;
-    if (response.status === 401 && unauthorizedHandler) {
+    if (
+      (response.status === 401 || (response.status === 403 && code === 'EMAIL_NOT_VERIFIED')) &&
+      unauthorizedHandler
+    ) {
       unauthorizedHandler();
     }
     throw new ApiError(response.status, code, message, errObj.details || []);
@@ -317,6 +333,89 @@ export const copilotApi = {
     }
     return request('/copilot/transcribe', { method: 'POST', body: formData });
   },
+};
+
+export const interviewTrainerApi = {
+  status: () => request('/interview-trainer/status'),
+  listSessions: (params = {}) => request(`/interview-trainer/sessions${buildQuery(params)}`),
+  getSession: (id) => request(`/interview-trainer/sessions/${id}`),
+  createSession: (payload) =>
+    request('/interview-trainer/sessions', { method: 'POST', body: payload }),
+  submitAnswer: (id, payload) =>
+    request(`/interview-trainer/sessions/${id}/answer`, { method: 'POST', body: payload }),
+  finishSession: (id) =>
+    request(`/interview-trainer/sessions/${id}/finish`, { method: 'POST' }),
+  deleteSession: (id) =>
+    request(`/interview-trainer/sessions/${id}`, { method: 'DELETE' }),
+  transcribeVoice: ({
+    sessionId,
+    audioBlob,
+    filename = 'voice-answer.wav',
+    languageCode,
+    durationSeconds,
+  }) => {
+    const formData = new FormData();
+    formData.append('audio', audioBlob, filename);
+    if (sessionId) {
+      formData.append('sessionId', String(sessionId));
+    }
+    if (languageCode) {
+      formData.append('languageCode', languageCode);
+    }
+    if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+      formData.append('durationSeconds', String(durationSeconds));
+    }
+    return request('/interview-trainer/voice/transcribe', { method: 'POST', body: formData });
+  },
+  speakQuestion: async ({ text, sessionId, languageCode, voice }) => {
+    const token = getToken();
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const bodyPayload = { text };
+    if (sessionId) bodyPayload.sessionId = sessionId;
+    if (languageCode) bodyPayload.languageCode = languageCode;
+    if (voice) bodyPayload.voice = voice;
+
+    const response = await fetch(`${API_BASE}/interview-trainer/voice/speak`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(bodyPayload),
+    });
+
+    if (!response.ok) {
+      const contentType = response.headers.get('content-type') || '';
+      const payload = contentType.includes('application/json')
+        ? await response.json().catch(() => null)
+        : null;
+      const errObj = payload?.error || {};
+      const code = errObj.code || (response.status === 401 ? 'UNAUTHORIZED' : 'REQUEST_ERROR');
+      const message =
+        errObj.message || payload?.message || `Voice playback failed with status ${response.status}`;
+      if (
+        (response.status === 401 || (response.status === 403 && code === 'EMAIL_NOT_VERIFIED')) &&
+        unauthorizedHandler
+      ) {
+        unauthorizedHandler();
+      }
+      throw new ApiError(response.status, code, message, errObj.details || []);
+    }
+
+    return response.blob();
+  },
+};
+
+export const resumeMatcherApi = {
+  status: () => request('/resume-matcher/status'),
+  analyze: (payload) =>
+    request('/resume-matcher/analyze', { method: 'POST', body: payload }),
+  listAnalyses: (params = {}) =>
+    request(`/resume-matcher/analyses${buildQuery(params)}`),
+  getAnalysis: (id) => request(`/resume-matcher/analyses/${id}`),
+  deleteAnalysis: (id) =>
+    request(`/resume-matcher/analyses/${id}`, { method: 'DELETE' }),
 };
 
 export const healthApi = {

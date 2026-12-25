@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-suite-12345';
@@ -8,27 +9,27 @@ process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-suite-12345';
 const { initDatabase } = await import('../src/db/migrate.js');
 const { createApp } = await import('../src/app.js');
 
-async function registerTestUser(app, email, name = 'Analytics User') {
-  const res = await request(app).post('/api/auth/register').send({
+async function registerTestUser(app, emailTransport, email, name = 'Analytics User') {
+  return registerAndVerifyUser(app, emailTransport, {
     name,
     email,
     password: 'StrongPassword123',
   });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
 }
 
 describe('Analytics API (/api/analytics)', () => {
   let db;
+  let emailTransport;
   let app;
   let userA;
   let userB;
 
   beforeEach(async () => {
     db = initDatabase(':memory:');
-    app = createApp({ db });
-    userA = await registerTestUser(app, 'alice.analytics@example.com', 'Alice');
-    userB = await registerTestUser(app, 'bob.analytics@example.com', 'Bob');
+    emailTransport = createMockEmailTransport();
+    app = createApp({ db, emailTransport });
+    userA = await registerTestUser(app, emailTransport, 'alice.analytics@example.com', 'Alice');
+    userB = await registerTestUser(app, emailTransport, 'bob.analytics@example.com', 'Bob');
   });
 
   afterEach(() => {

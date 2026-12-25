@@ -12,6 +12,8 @@ const NAV_ITEMS = [
   { to: '/notifications', label: 'Notifications' },
   { to: '/analytics', label: 'Analytics' },
   { to: '/copilot', label: 'Career Copilot' },
+  { to: '/resume-matcher', label: 'Resume Matcher' },
+  { to: '/interview-trainer', label: 'Interview Trainer' },
   { to: '/profile', label: 'Profile' },
 ];
 
@@ -26,6 +28,8 @@ const ROUTE_TITLES = [
   { prefix: '/notifications', title: 'Notifications & Reminders' },
   { prefix: '/analytics', title: 'Analytics' },
   { prefix: '/copilot', title: 'Career Copilot' },
+  { prefix: '/resume-matcher', title: 'AI Resume & Job Matcher' },
+  { prefix: '/interview-trainer', title: 'AI Interview Trainer' },
   { prefix: '/profile', title: 'Profile & Settings' },
   { prefix: '/admin', title: 'Admin Dashboard' },
 ];

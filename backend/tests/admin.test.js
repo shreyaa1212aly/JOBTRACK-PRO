@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-admin-rbac-12345';
@@ -18,17 +19,15 @@ const { updateUserStatus, updateUserRole, deleteUserAccount } = await import(
 
 const VALID_PDF_BUFFER = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n', 'utf8');
 
+let activeEmailTransport;
+
 async function registerUser(app, email, name = 'Candidate User', extra = {}) {
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({
-      name,
-      email,
-      password: 'StrongPassword123',
-      ...extra,
-    });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
+  return registerAndVerifyUser(app, activeEmailTransport, {
+    name,
+    email,
+    password: 'StrongPassword123',
+    ...extra,
+  });
 }
 
 async function loginUserApi(app, email, password = 'StrongPassword123') {
@@ -43,7 +42,8 @@ describe('Phase 5 Migration, RBAC, Admin Provisioning & Admin Dashboard (/api/ad
   beforeEach(() => {
     uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobtrack-qa-admin-'));
     db = initDatabase(':memory:');
-    app = createApp({ db, uploadDir });
+    activeEmailTransport = createMockEmailTransport();
+    app = createApp({ db, uploadDir, emailTransport: activeEmailTransport });
   });
 
   afterEach(() => {
@@ -233,7 +233,7 @@ describe('Phase 5 Migration, RBAC, Admin Provisioning & Admin Dashboard (/api/ad
 
       const firstRun = runMigrations(legacyDb);
       assert.equal(firstRun.applied, true);
-      assert.deepEqual(firstRun.appliedVersions, ['006_admin_rbac']);
+      assert.ok(firstRun.appliedVersions.includes('006_admin_rbac'));
 
       const secondRun = runMigrations(legacyDb);
       assert.equal(secondRun.applied, false);

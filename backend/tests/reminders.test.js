@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-reminders-12345';
+process.env.SMTP_HOST = '';
 
 const { initDatabase, runMigrations } = await import('../src/db/migrate.js');
 const { createApp } = await import('../src/app.js');
@@ -22,6 +24,8 @@ const { runDueRemindersCycle } = await import('../src/services/reminderScheduler
 const { sendReminderEmail } = await import('../src/services/emailService.js');
 const { getUpcomingInterviews } = await import('../src/services/interviewService.js');
 
+let activeEmailTransport;
+
 async function registerUser(app, email, name = 'Test User', timezone) {
   const payload = {
     name,
@@ -31,9 +35,7 @@ async function registerUser(app, email, name = 'Test User', timezone) {
   if (timezone !== undefined) {
     payload.timezone = timezone;
   }
-  const res = await request(app).post('/api/auth/register').send(payload);
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
+  return registerAndVerifyUser(app, activeEmailTransport, payload);
 }
 
 describe('Phase 2 Migration, Timezone, Reminders, Notifications, Scheduler & Email', () => {
@@ -42,7 +44,8 @@ describe('Phase 2 Migration, Timezone, Reminders, Notifications, Scheduler & Ema
 
   beforeEach(() => {
     db = initDatabase(':memory:');
-    app = createApp({ db });
+    activeEmailTransport = createMockEmailTransport();
+    app = createApp({ db, emailTransport: activeEmailTransport });
   });
 
   afterEach(() => {
@@ -405,7 +408,7 @@ describe('Phase 2 Migration, Timezone, Reminders, Notifications, Scheduler & Ema
 
     try {
       db1 = initDatabase(tempDbPath);
-      const app1 = createApp({ db: db1 });
+      const app1 = createApp({ db: db1, emailTransport: activeEmailTransport });
       const user = await registerUser(app1, 'candidate@example.com', 'Candidate', 'Asia/Kolkata');
 
       const appRes = await request(app1)

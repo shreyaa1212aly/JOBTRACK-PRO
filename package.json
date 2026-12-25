@@ -15,6 +15,8 @@
     "start": "npm run db:init && npm run start:backend",
     "start:presentation": "npm run db:init && npm run demo:seed && npm run start:backend",
     "db:init": "npm --prefix backend run db:init",
+    "db:backup": "npm --prefix backend run db:backup --",
+    "db:restore": "npm --prefix backend run db:restore --",
     "admin:provision": "npm --prefix backend run admin:provision",
     "demo:seed": "npm --prefix backend run demo:seed",
     "dev:backend": "npm --prefix backend run dev",

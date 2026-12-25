@@ -118,13 +118,18 @@ function formatVoiceError(err) {
   }
 }
 
-export function CopilotPanel({ initialApplicationId = null }) {
+export function CopilotPanel({
+  initialApplicationId = null,
+  initialDocumentId = null,
+  initialJobDescription = '',
+  initialPrompt = '',
+}) {
   const { user } = useAuth();
   const toast = useToast();
   const storageKey = useMemo(() => buildSessionStorageKey(user?.id), [user?.id]);
 
   const [messages, setMessages] = useState(() => loadSessionMessages(storageKey));
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => initialPrompt || '');
   const [validationError, setValidationError] = useState('');
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -144,9 +149,11 @@ export function CopilotPanel({ initialApplicationId = null }) {
   const [focusApplicationId, setFocusApplicationId] = useState(() =>
     initialApplicationId ? String(initialApplicationId) : ''
   );
-  const [documentId, setDocumentId] = useState('');
-  const [jobDescription, setJobDescription] = useState('');
-  const [showJdInput, setShowJdInput] = useState(false);
+  const [documentId, setDocumentId] = useState(() =>
+    initialDocumentId ? String(initialDocumentId) : ''
+  );
+  const [jobDescription, setJobDescription] = useState(() => initialJobDescription || '');
+  const [showJdInput, setShowJdInput] = useState(() => Boolean(initialJobDescription));
   const [activeModel, setActiveModel] = useState('gemini-3.5-flash-lite');
 
   const messagesEndRef = useRef(null);
@@ -159,6 +166,25 @@ export function CopilotPanel({ initialApplicationId = null }) {
       setFocusApplicationId(String(initialApplicationId));
     }
   }, [initialApplicationId]);
+
+  useEffect(() => {
+    if (initialDocumentId) {
+      setDocumentId(String(initialDocumentId));
+    }
+  }, [initialDocumentId]);
+
+  useEffect(() => {
+    if (initialJobDescription) {
+      setJobDescription(initialJobDescription);
+      setShowJdInput(true);
+    }
+  }, [initialJobDescription]);
+
+  useEffect(() => {
+    if (initialPrompt) {
+      setInput(initialPrompt);
+    }
+  }, [initialPrompt]);
 
   useEffect(() => {
     saveSessionMessages(storageKey, messages);

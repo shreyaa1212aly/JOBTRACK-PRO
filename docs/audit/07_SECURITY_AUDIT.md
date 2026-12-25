@@ -1,0 +1,40 @@
+# 07 — Authentication, Authorization & Security Audit
+
+---
+
+## 1. Authentication & Access Control Architecture
+
+- **Password Hashing:** `bcryptjs` cost factor `10` (`authService.js:10`, `provisionAdmin.js:7`). Passwords enforced `8..128` chars at registration/password-change.
+- **Email Ownership Verification (`007`):**
+  - Registration generates a cryptographically random 6-digit OTP (`crypto.randomInt(100000, 1000000)`), hashes it with `HMAC-SHA256(jwtSecret, email + ":" + code)`, stores `otp_hash` + `expires_at` (10m default), and sends email via SMTP.
+  - Constant-time comparison (`crypto.timingSafeEqual`) with attempt cap (`EMAIL_VERIFICATION_MAX_ATTEMPTS=5`, returning `429`) and resend cooldown (`60s`).
+  - Fails closed (`503 EMAIL_SERVICE_NOT_CONFIGURED`) if SMTP is unconfigured (`emailService.js:116-123`).
+- **Session Tokens:** Stateless HS256 JWT (`jsonwebtoken`, `algorithms: ['HS256']`, `expiresIn: '7d'`). Stored client-side in `window.localStorage['jobtrack_token']`.
+- **RBAC & Account Status (`auth.js`, `admin.js`):**
+  - `registerSchema.strip()` strips caller-supplied `role`/`account_status`; `registerUser` hardcodes `role='candidate', account_status='active', email_verified=0`.
+  - `requireAuth` re-reads the user from SQLite on every request (`getUserById(db, userId)`), immediately enforcing `403 ACCOUNT_SUSPENDED` and `403 EMAIL_NOT_VERIFIED` even for already-issued JWTs.
+  - `requireAdmin` verifies `req.user.role === 'admin'`.
+- **Multi-Tenant Isolation:** Every candidate query filters by `user_id = ?` (`req.user.id`), and unowned resource IDs return `404 NOT_FOUND` (preventing IDOR existence enumeration).
+
+---
+
+## 2. Security Findings & OWASP Risk Assessment
+
+| ID | Finding & OWASP Category | Severity | Evidence / Affected File | Attack Surface & Potential Impact | Recommended Remediation |
+|---|---|---|---|---|---|
+| **SEC-01** | **Unrevoked JWTs after Logout / Password Change** (*A07 Identification & Authentication Failures*) | **Medium** | `authController.js:63-69` (`logout` is a no-op `{ message: 'Logged out successfully' }`), `authService.js:526-554` (`changePassword` does not invalidate active tokens) | Stolen `localStorage` JWT remains valid for up to `7d` (`JWT_EXPIRES_IN`) even after user logs out or changes password. | Add `token_version` column on `users` (incremented on password change / logout-all) and embed `tv` claim in JWT verified in `requireAuth`. |
+| **SEC-02** | **JWT Stored in `localStorage` (XSS Exposure)** (*A03/A07*) | **Medium** | `frontend/src/api/client.js:1,17-34` | Any XSS payload or malicious browser extension can read `localStorage.getItem('jobtrack_token')` and exfiltrate the 7-day Bearer token. | Migrate session tokens to `HttpOnly; Secure; SameSite=Lax` cookies with CSRF protection, or keep strict CSP and short-lived access + refresh tokens. |
+| **SEC-03** | **Production `render.yaml` Disables Email Verification (`EMAIL_ENABLED=false`)** (*A05 Security Misconfiguration*) | **High** | `render.yaml:24-25` | Every `POST /api/auth/register` on Render fails with `503 EMAIL_SERVICE_NOT_CONFIGURED`; registration is unusable in production. | Configure real SMTP secrets in Render and set `EMAIL_ENABLED=true`. |
+| **SEC-04** | **Dev Fallback JWT Secret & Weak `.env.example` Default** (*A02 Cryptographic Failures*) | **Low** (Prod guarded) | `backend/src/config/env.js:67`, `env.js:18-20` | `NODE_ENV=production` throws if `JWT_SECRET` is empty, which is good. However, non-production modes silently use `'dev-only-jobtrack-jwt-secret-change-in-production'`, and `authService.js:46` reuses `jwtSecret` for OTP HMAC. | Use a dedicated `OTP_HMAC_SECRET` or HKDF-derived subkey, and reject default placeholder strings in `env.js`. |
+| **SEC-05** | **In-Memory Rate Limiter Bypass & Unbounded Growth Under Distributed/Restart Load** (*A04/A05*) | **Medium** | `backend/src/middleware/rateLimit.js`, `authRoutes.js:27-38` | Rate limits reset on process restart, are not shared across instances, and `authLimiter` keys by `req.ip` without `app.set('trust proxy', 1)` — behind Render/reverse proxies, `req.ip` is the proxy IP, causing **all users to share one 40-req/15m IP bucket**! | Set `app.set('trust proxy', 1)` when behind Render/reverse proxy, and use a persistent/Redis store if scaling past 1 instance. |
+| **SEC-06** | **Known CVEs in `npm audit` Dependencies** (*A06 Vulnerable & Outdated Components*) | **High** | `backend/package.json` (`nodemailer ^6.9.16`, `zod ^3.24.1`, `node-cron ^3.0.3`), `frontend/package.json` (`react-router-dom ^6.28.0`, `vite`, `vitest`, `jsdom`) | `npm audit` reports **4 backend vulnerabilities** (2 high: `nodemailer <=10.1.3`, `zod <4.6.6`; 2 moderate: `uuid` via `node-cron`) and **10 frontend vulnerabilities** (3 critical in dev `tinypool`, 3 high in `react-router` & `parse5`, 4 moderate). | Upgrade `react-router-dom` (patch open-redirect/ReDoS CVEs), `nodemailer` (`>=11.x` or evaluate alternatives), `zod`, and `vite`/`vitest`. |
+| **SEC-07** | **Prompt Injection Surface in AI Contexts** (*LLM01 Prompt Injection*) | **Low–Medium** (Mitigated partially) | `copilotService.js`, `interviewTrainerService.js`, `resumeMatcherService.js` | User resumes, job descriptions, and application notes are delimited inside XML-like tags (`<RESUME_EXCERPT>`, `<UNTRUSTED_JOB_DESCRIPTION>`) with system instructions to ignore embedded commands; however, adversarial text containing closing tags (`</UNTRUSTED_JOB_DESCRIPTION>`) can escape tag boundaries. | Escape or strip `<` / `>` tag delimiters matching prompt wrapper tags inside user-supplied inputs before prompt interpolation. |
+| **SEC-08** | **File Upload Security (`upload.js` & `audioUpload.js`)** (*A04/A08*) | **Low** (Strong controls) | `backend/src/middleware/upload.js`, `ownership.js:173-203` | `upload.js` checks extension, MIME, size (5 MB), null bytes in `.txt`/`.md`, and magic bytes (`%PDF-`, `PK\x03\x04` for `.docx`), uses `crypto.randomUUID()` filenames, and `resolveSafeUploadPath` prevents traversal. *Minor gap:* `audioUpload.js` validates WAV headers (`RIFF`/`WAVE`) strictly, but does not inspect magic bytes for `.mp3`/`.ogg`/`.flac`/`.aac`/`.m4a` (relies on extension + MIME before forwarding in-memory to Gnani). | Add magic-byte checks for non-WAV audio containers in `audioUpload.js`. |
+| **SEC-09** | **CSV Formula Injection & XSS Protection** (*A03 Injection*) | **Low** (Mitigated) | `backend/src/utils/csv.js`, `CopilotMessageContent.jsx`, `emailService.js` | CSV cells neutralize `=`, `+`, `-`, `@`, `\t`, `\r` (including after leading whitespace) by prefixing `'`. Frontend uses React JSX escaping (`CopilotMessageContent` avoids `dangerouslySetInnerHTML`). `emailService.js` escapes `name` via `escapeHtml()`. `helmet()` sets security headers and `X-Content-Type-Options: nosniff` on downloads/exports. | Maintain current controls; add unit tests for leading-space formula variants if expanding exports. |
+| **SEC-10** | **No Explicit Account Lockout on Login Brute-Force** (*A07*) | **Low–Medium** | `authRoutes.js:27-31`, `authService.js:199-214` | `authLimiter` allows 40 login requests per 15 min per IP (and behind proxy without `trust proxy`, shares IP across users). No per-email exponential backoff or lockout. | Add per-email + IP rate limiting on `/api/auth/login` and configure `trust proxy`. |
+
+### Checklist Summary (OWASP Top 10)
+- **SQL Injection:** Protected — 100% parameterized `DatabaseSync.prepare().run/get/all()` queries; `SORT_COLUMN_MAP` allowlist in `applicationService.js`; `escapeLikePattern` used for `LIKE ... ESCAPE '\'`.
+- **Broken Access Control / IDOR:** Protected — `requireAuth` + `requireAdmin` + `WHERE user_id = ?` + `404` on unowned IDs.
+- **SSRF:** Low risk — AI/STT/TTS outbound URLs come strictly from server env/config, never from user URLs (`job_url` / `linkedin_url` are never fetched server-side).
+- **CSRF:** Low risk while using `Authorization: Bearer` headers in `localStorage` (not cookies), though `cors({ credentials: true })` is enabled unnecessarily for Bearer auth.

@@ -13,9 +13,26 @@ CREATE TABLE IF NOT EXISTS users (
   timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
   role TEXT NOT NULL DEFAULT 'candidate' CHECK (role IN ('candidate', 'admin')),
   account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'suspended')),
+  email_verified INTEGER NOT NULL DEFAULT 0 CHECK (email_verified IN (0, 1)),
+  email_verified_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 1 CHECK (token_version >= 1),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+CREATE TABLE IF NOT EXISTS email_verifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  otp_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_verifications_user_created ON email_verifications(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_email_verifications_email_active ON email_verifications(email, consumed_at, expires_at);
 
 CREATE TABLE IF NOT EXISTS job_applications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -222,3 +239,73 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, account_status);
 CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created ON admin_audit_logs(created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS interview_trainer_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  application_id INTEGER REFERENCES job_applications(id) ON DELETE SET NULL,
+  document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+  target_role TEXT NOT NULL,
+  experience_level TEXT NOT NULL CHECK (experience_level IN ('entry', 'mid', 'senior', 'lead')),
+  interview_type TEXT NOT NULL CHECK (interview_type IN ('HR', 'Technical', 'Behavioral', 'Software Development', 'DSA', 'AI/ML', 'System Design')),
+  difficulty TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
+  question_count INTEGER NOT NULL DEFAULT 5 CHECK (question_count >= 3 AND question_count <= 10),
+  preferred_mode TEXT NOT NULL DEFAULT 'text' CHECK (preferred_mode IN ('text', 'voice')),
+  job_description TEXT NOT NULL DEFAULT '',
+  resume_filename TEXT NOT NULL DEFAULT '',
+  resume_excerpt TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed', 'abandoned')),
+  overall_score INTEGER CHECK (overall_score IS NULL OR (overall_score >= 0 AND overall_score <= 100)),
+  communication_score INTEGER CHECK (communication_score IS NULL OR (communication_score >= 0 AND communication_score <= 100)),
+  technical_accuracy_score INTEGER CHECK (technical_accuracy_score IS NULL OR (technical_accuracy_score >= 0 AND technical_accuracy_score <= 100)),
+  relevance_score INTEGER CHECK (relevance_score IS NULL OR (relevance_score >= 0 AND relevance_score <= 100)),
+  final_report_json TEXT NOT NULL DEFAULT '{}',
+  started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  completed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS interview_trainer_turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL REFERENCES interview_trainer_sessions(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  turn_index INTEGER NOT NULL CHECK (turn_index >= 1),
+  question_text TEXT NOT NULL,
+  question_topic TEXT NOT NULL DEFAULT '',
+  is_follow_up INTEGER NOT NULL DEFAULT 0 CHECK (is_follow_up IN (0, 1)),
+  user_answer TEXT,
+  answer_source TEXT NOT NULL DEFAULT 'text' CHECK (answer_source IN ('text', 'voice')),
+  overall_score INTEGER CHECK (overall_score IS NULL OR (overall_score >= 0 AND overall_score <= 100)),
+  communication_score INTEGER CHECK (communication_score IS NULL OR (communication_score >= 0 AND communication_score <= 100)),
+  technical_accuracy_score INTEGER CHECK (technical_accuracy_score IS NULL OR (technical_accuracy_score >= 0 AND technical_accuracy_score <= 100)),
+  relevance_score INTEGER CHECK (relevance_score IS NULL OR (relevance_score >= 0 AND relevance_score <= 100)),
+  evaluation_json TEXT NOT NULL DEFAULT '{}',
+  asked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  answered_at TEXT,
+  UNIQUE(session_id, turn_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_trainer_sessions_user_updated ON interview_trainer_sessions(user_id, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_trainer_sessions_user_status ON interview_trainer_sessions(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_trainer_turns_session_idx ON interview_trainer_turns(session_id, turn_index ASC);
+
+CREATE TABLE IF NOT EXISTS resume_match_analyses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+  application_id INTEGER REFERENCES job_applications(id) ON DELETE SET NULL,
+  resume_filename TEXT NOT NULL DEFAULT '',
+  resume_excerpt TEXT NOT NULL DEFAULT '',
+  parsed_resume_json TEXT NOT NULL DEFAULT '{}',
+  target_role TEXT NOT NULL DEFAULT '',
+  company_name TEXT NOT NULL DEFAULT '',
+  job_description TEXT NOT NULL,
+  compatibility_score INTEGER NOT NULL CHECK (compatibility_score >= 0 AND compatibility_score <= 100),
+  methodology_note TEXT NOT NULL DEFAULT '',
+  analysis_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_resume_matches_user_created ON resume_match_analyses(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_resume_matches_app_id ON resume_match_analyses(application_id);

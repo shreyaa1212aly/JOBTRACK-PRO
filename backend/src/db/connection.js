@@ -1,12 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const BACKEND_ROOT = path.resolve(__dirname, '../..');
-const DEFAULT_DB_PATH = path.resolve(BACKEND_ROOT, 'data/jobtrack.db');
+import { resolveDbPath as resolveConfiguredDbPath } from '../config/storage.js';
 
 let activeDb = null;
 let activeDbPath = null;
@@ -21,14 +16,7 @@ let savepointCounter = 0;
  */
 export function resolveDbPath(dbPath) {
   const candidate = dbPath ?? process.env.DB_PATH;
-  if (!candidate || candidate.trim() === '') {
-    return DEFAULT_DB_PATH;
-  }
-  const trimmed = candidate.trim();
-  if (trimmed === ':memory:') {
-    return ':memory:';
-  }
-  return path.isAbsolute(trimmed) ? trimmed : path.resolve(BACKEND_ROOT, trimmed);
+  return resolveConfiguredDbPath(candidate, process.env.DATA_DIR);
 }
 
 function configureDatabase(db, isMemory) {
@@ -75,10 +63,17 @@ export function getDb(dbPath) {
 }
 
 /**
- * Closes the active database connection if one is open.
+ * Flushes SQLite WAL frames cleanly and closes the active database connection if open.
  */
 export function closeDb() {
   if (activeDb && activeDb.isOpen) {
+    if (activeDbPath && activeDbPath !== ':memory:') {
+      try {
+        activeDb.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch {
+        // Ignore checkpoint failures during forced close
+      }
+    }
     activeDb.close();
   }
   activeDb = null;

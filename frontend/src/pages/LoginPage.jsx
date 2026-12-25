@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { extractFieldErrors } from '../api/client.js';
+import { GlowCard } from '../components/common/GlowCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 
 export function LoginPage() {
   const { isAuthenticated, loading, login } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = location.state?.from?.pathname || '/dashboard';
@@ -44,6 +47,26 @@ export function LoginPage() {
       await login({ email: trimmedEmail, password });
       navigate(redirectTo, { replace: true });
     } catch (err) {
+      if (err.code === 'EMAIL_NOT_VERIFIED') {
+        const meta = err.details?.[0] || {};
+        toast.info('Email verification required', 'Verify your email address to access your workspace.');
+        navigate('/verify-email', {
+          replace: true,
+          state: {
+            email: meta.email || trimmedEmail.toLowerCase(),
+            source: 'login',
+            emailSent: Boolean(meta.verificationSent),
+            cooldownActive: Boolean(meta.cooldownActive),
+            retryAfterSeconds: meta.retryAfterSeconds,
+            resendCooldownSeconds: meta.resendCooldownSeconds,
+            expiresInMinutes: meta.expiresInMinutes,
+            deliveryError: meta.deliveryError || '',
+            deliveryErrorCode: meta.deliveryErrorCode || '',
+            from: location.state?.from,
+          },
+        });
+        return;
+      }
       const mapped = extractFieldErrors(err);
       if (Object.keys(mapped).length > 0) {
         setFieldErrors(mapped);
@@ -56,7 +79,7 @@ export function LoginPage() {
 
   return (
     <div className="auth-shell">
-      <div className="auth-card">
+      <GlowCard as="div" tilt={false} className="auth-card">
         <div className="auth-header">
           <div className="auth-logo" aria-hidden="true">
             JT
@@ -118,7 +141,7 @@ export function LoginPage() {
         <div className="auth-footer">
           Don&apos;t have an account? <Link to="/register">Create one</Link>
         </div>
-      </div>
+      </GlowCard>
     </div>
   );
 }

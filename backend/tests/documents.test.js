@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-documents-12345';
@@ -20,14 +21,14 @@ const VALID_MD_BUFFER = Buffer.from('# Cover Letter\n\nTailored markdown cover l
 const SPOOFED_EXE_AS_PDF = Buffer.concat([Buffer.from('MZ'), Buffer.from('spoofed-pe-executable-payload')]);
 const NULL_BYTE_TXT = Buffer.from('hello\x00binary-payload', 'utf8');
 
+let activeEmailTransport;
+
 async function registerUser(app, email, name = 'Doc User') {
-  const res = await request(app).post('/api/auth/register').send({
+  return registerAndVerifyUser(app, activeEmailTransport, {
     name,
     email,
     password: 'StrongPassword123',
   });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
 }
 
 describe('Phase 3 Migration, Document Management & Application Linking (/api/documents)', () => {
@@ -40,7 +41,8 @@ describe('Phase 3 Migration, Document Management & Application Linking (/api/doc
   beforeEach(async () => {
     uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobtrack-qa-docs-'));
     db = initDatabase(':memory:');
-    app = createApp({ db, uploadDir });
+    activeEmailTransport = createMockEmailTransport();
+    app = createApp({ db, uploadDir, emailTransport: activeEmailTransport });
     userA = await registerUser(app, 'alice.docs@example.com', 'Alice');
     userB = await registerUser(app, 'bob.docs@example.com', 'Bob');
   });

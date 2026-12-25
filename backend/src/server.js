@@ -1,4 +1,5 @@
 import { env } from './config/env.js';
+import { ensureStorageReady } from './config/storage.js';
 import { initDatabase } from './db/migrate.js';
 import { closeDb } from './db/connection.js';
 import { createApp } from './app.js';
@@ -7,6 +8,7 @@ import {
   stopReminderScheduler,
 } from './services/reminderScheduler.js';
 
+ensureStorageReady({ dbPath: env.dbPath, uploadDir: env.uploadDir });
 const db = initDatabase(env.dbPath);
 const app = createApp({ db });
 

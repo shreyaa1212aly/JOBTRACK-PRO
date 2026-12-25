@@ -8,7 +8,7 @@ import { AppError } from '../middleware/errorHandler.js';
 const BCRYPT_COST = 10;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USER_SELECT_COLUMNS =
-  'id, name, email, target_role, location, timezone, role, account_status, created_at, updated_at';
+  'id, name, email, target_role, location, timezone, role, account_status, email_verified, email_verified_at, created_at, updated_at';
 
 function mapUser(row) {
   if (!row) {
@@ -23,6 +23,8 @@ function mapUser(row) {
     timezone: String(row.timezone || 'Asia/Kolkata'),
     role: String(row.role || 'candidate'),
     account_status: String(row.account_status || 'active'),
+    email_verified: Boolean(row.email_verified),
+    email_verified_at: row.email_verified_at ?? null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
   };
@@ -99,18 +101,26 @@ export async function provisionAdminUser(db, { email, password, name } = {}) {
       conn
         .prepare(
           `UPDATE users
-           SET name = ?, password_hash = ?, role = 'admin', account_status = 'active', updated_at = ?
+           SET name = ?,
+               password_hash = ?,
+               role = 'admin',
+               account_status = 'active',
+               email_verified = 1,
+               email_verified_at = COALESCE(email_verified_at, ?),
+               updated_at = ?
            WHERE id = ?`
         )
-        .run(nextName, passwordHash, now, userId);
+        .run(nextName, passwordHash, now, now, userId);
     } else {
       const insertName = normalizedName ?? 'System Admin';
       const result = conn
         .prepare(
-          `INSERT INTO users (name, email, password_hash, role, account_status, created_at, updated_at)
-           VALUES (?, ?, ?, 'admin', 'active', ?, ?)`
+          `INSERT INTO users (
+             name, email, password_hash, role, account_status, email_verified, email_verified_at, created_at, updated_at
+           )
+           VALUES (?, ?, ?, 'admin', 'active', 1, ?, ?, ?)`
         )
-        .run(insertName, normalizedEmail, passwordHash, now, now);
+        .run(insertName, normalizedEmail, passwordHash, now, now, now);
       userId = Number(result.lastInsertRowid);
       created = true;
     }

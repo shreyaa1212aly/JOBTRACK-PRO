@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-contacts-12345';
@@ -14,15 +15,15 @@ const { zonedDateTimeToUtcIso, getLocalDateInTimeZone, addDaysToDateString } = a
 const { runDueRemindersCycle } = await import('../src/services/reminderScheduler.js');
 const { sendReminderEmail } = await import('../src/services/emailService.js');
 
+let activeEmailTransport;
+
 async function registerUser(app, email, name = 'CRM User', timezone = 'Asia/Kolkata') {
-  const res = await request(app).post('/api/auth/register').send({
+  return registerAndVerifyUser(app, activeEmailTransport, {
     name,
     email,
     password: 'StrongPassword123',
     timezone,
   });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
 }
 
 async function createAppItem(app, token, overrides = {}) {
@@ -51,7 +52,8 @@ describe('Phase 4 Migration, Recruiter CRM, Interactions & Follow-Up Reminders (
 
   beforeEach(async () => {
     db = initDatabase(':memory:');
-    app = createApp({ db });
+    activeEmailTransport = createMockEmailTransport();
+    app = createApp({ db, emailTransport: activeEmailTransport });
     userA = await registerUser(app, 'alice.crm@example.com', 'Alice CRM', 'Asia/Kolkata');
     userB = await registerUser(app, 'bob.crm@example.com', 'Bob CRM', 'America/New_York');
     appA1 = await createAppItem(app, userA.token, {

@@ -96,3 +96,25 @@ export const changePasswordSchema = z.object({
     .min(8, 'New password must be at least 8 characters')
     .max(128, 'New password must be at most 128 characters'),
 });
+
+export const verifyEmailSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .email('Invalid email address')
+    .max(254, 'Email must be at most 254 characters')
+    .transform((value) => value.toLowerCase()),
+  code: z
+    .string({ required_error: 'Verification code is required' })
+    .trim()
+    .regex(/^\d{6}$/, 'Verification code must be a 6-digit number'),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .email('Invalid email address')
+    .max(254, 'Email must be at most 254 characters')
+    .transform((value) => value.toLowerCase()),
+});

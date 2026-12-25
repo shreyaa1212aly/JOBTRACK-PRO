@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
+import { createMockEmailTransport, registerAndVerifyUser } from './helpers/emailTestHelper.js';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-for-qa-exports-12345';
@@ -15,17 +16,15 @@ function parseBinaryPdf(res, callback) {
   res.on('end', () => callback(null, Buffer.concat(chunks)));
 }
 
+let activeEmailTransport;
+
 async function registerUser(app, email, name = 'Export Candidate', extra = {}) {
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({
-      name,
-      email,
-      password: 'StrongPassword123',
-      ...extra,
-    });
-  assert.equal(res.status, 201);
-  return { user: res.body.user, token: res.body.token };
+  return registerAndVerifyUser(app, activeEmailTransport, {
+    name,
+    email,
+    password: 'StrongPassword123',
+    ...extra,
+  });
 }
 
 describe('Phase 6 CSV & PDF Exports API (/api/exports)', () => {
@@ -34,7 +33,8 @@ describe('Phase 6 CSV & PDF Exports API (/api/exports)', () => {
 
   beforeEach(() => {
     db = initDatabase(':memory:');
-    app = createApp({ db });
+    activeEmailTransport = createMockEmailTransport();
+    app = createApp({ db, emailTransport: activeEmailTransport });
   });
 
   afterEach(() => {

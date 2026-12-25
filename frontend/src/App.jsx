@@ -7,6 +7,7 @@ import { LoadingState } from './components/common/EmptyState.jsx';
 import { HeroPage } from './pages/HeroPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
+import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { ApplicationsPage } from './pages/ApplicationsPage.jsx';
 import { ApplicationDetailPage } from './pages/ApplicationDetailPage.jsx';
@@ -19,9 +20,11 @@ import { AnalyticsPage } from './pages/AnalyticsPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
 import { AdminPage } from './pages/AdminPage.jsx';
 import { CopilotPage } from './pages/CopilotPage.jsx';
+import { InterviewTrainerPage } from './pages/InterviewTrainerPage.jsx';
+import { ResumeMatcherPage } from './pages/ResumeMatcherPage.jsx';
 
 function ProtectedRoute() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, user, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -33,6 +36,15 @@ function ProtectedRoute() {
   }
 
   if (!isAuthenticated) {
+    if (user && user.email_verified !== true) {
+      return (
+        <Navigate
+          to="/verify-email"
+          state={{ email: user.email, source: 'session', from: location }}
+          replace
+        />
+      );
+    }
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -60,6 +72,7 @@ export function AppRoutes() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -72,6 +85,8 @@ export function AppRoutes() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
+          <Route path="/resume-matcher" element={<ResumeMatcherPage />} />
+          <Route path="/interview-trainer" element={<InterviewTrainerPage />} />
           <Route path="/profile" element={<ProfilePage />} />
 
           <Route element={<AdminRoute />}>

@@ -36,14 +36,37 @@ A ready-to-use [`render.yaml`](render.yaml) and [`.node-version`](.node-version)
    - `SERVE_FRONTEND=true`
    - `JWT_SECRET=<generate a 32+ character random string>` *(required; server refuses to boot in production without it)*
    - `JWT_EXPIRES_IN=7d`
-   - `DB_PATH=./data/jobtrack.db`
-   - `UPLOAD_DIR=./data/uploads`
-   - `EMAIL_ENABLED=false` *(recommended for presentation unless SMTP credentials are configured)*
+   - `DB_PATH=/var/data/jobtrack.db` *(persisted on the attached Render disk mounted at `/var/data`)*
+   - `UPLOAD_DIR=/var/data/uploads`
+   - `DATA_DIR=/var/data`
+   - `EMAIL_ENABLED=true` *(set to `true` and configure real SMTP credentials below for live user registration & email ownership verification; demo `.local` accounts seeded by `start:presentation` are pre-seeded for offline presentation only)*
+   - `SMTP_HOST=<e.g. smtp.resend.com or smtp.gmail.com>`
+   - `SMTP_PORT=<465 for SSL or 587 for STARTTLS>`
+   - `SMTP_SECURE=<true for port 465, false for port 587>`
+   - `SMTP_USER=<SMTP username or 'resend'>`
+   - `SMTP_PASS=<SMTP password / App Password / provider API key>`
+   - `SMTP_FROM=Job Track Pro <no-reply@yourdomain.com>`
+   - `EMAIL_VERIFICATION_OTP_EXPIRY_MINUTES=10`
+   - `EMAIL_VERIFICATION_COOLDOWN_SECONDS=60`
+   - `EMAIL_VERIFICATION_MAX_ATTEMPTS=5`
    - `REMINDER_SCHEDULER_ENABLED=true`
+   - `AI_PROVIDER=gemini` *(required for AI Career Copilot & AI Interview Trainer)*
+   - `AI_MODEL=gemini-3.5-flash-lite`
+   - `GEMINI_API_KEY=<your Google Gemini API key>`
+   - `GNANI_API_KEY=<your Gnani.ai Vachana API key for Voice STT/TTS>`
+   - `GNANI_API_BASE_URL=https://api.vachana.ai`
+   - `GNANI_STT_WS_URL=wss://api.vachana.ai/stt/v3/stream`
+   - `GNANI_STT_TRANSPORT=stream`
+   - `GNANI_STT_MODEL=prisma-v3.0`
+   - `GNANI_STT_SAMPLE_RATE=16000`
+   - `GNANI_TTS_MODEL=timbre-v3.0`
+   - `GNANI_TTS_VOICE=Shivani`
+   - `GNANI_TTS_SPEED=1`
 
-### Important Free-Tier Persistence Caveat
-- Render's **Free** web service tier uses an **ephemeral filesystem** (persistent disks require a paid plan). Data created during a live demo remains persisted while the instance is running, and `npm run start:presentation` automatically restores the demo dataset if the container restarts, **but live user-created registrations/uploads will reset across free-tier container restarts or redeploys**.
-- If you want 100% persistent SQLite storage across restarts for free during your college presentation, run locally via **Section 3** below.
+### Persistent Storage, Backup & External Storage Trade-Offs
+- [`render.yaml`](render.yaml) is configured for a **Render Starter Web Service (`plan: starter`) with a persistent disk mounted at `/var/data`** (`DATA_DIR=/var/data`, `DB_PATH=/var/data/jobtrack.db`, `UPLOAD_DIR=/var/data/uploads`). This prevents user accounts, OTP state, job applications, and uploaded resumes from being wiped on redeploys or restarts.
+- Note: Render **Free** tier services do not support persistent disks and wipe local container filesystems on restarts.
+- See **[docs/STORAGE_AND_BACKUP.md](docs/STORAGE_AND_BACKUP.md)** for full evaluation of Render persistent disks vs PostgreSQL + S3/R2 external storage, plus WAL-safe backup (`npm run db:backup`), restore (`npm run db:restore`), and migration instructions.
 
 ---
 

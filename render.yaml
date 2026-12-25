@@ -2,10 +2,14 @@ services:
   - type: web
     name: job-track-pro
     runtime: node
-    plan: free
+    plan: starter
     buildCommand: npm --prefix backend ci --omit=dev
     startCommand: npm run start:presentation
     healthCheckPath: /api/health
+    disk:
+      name: jobtrack-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
@@ -19,11 +23,25 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 7d
+      - key: DATA_DIR
+        value: /var/data
       - key: DB_PATH
-        value: ./data/jobtrack.db
+        value: /var/data/jobtrack.db
       - key: UPLOAD_DIR
-        value: ./data/uploads
+        value: /var/data/uploads
       - key: EMAIL_ENABLED
+        value: "true"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
         value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
       - key: REMINDER_SCHEDULER_ENABLED
         value: "true"

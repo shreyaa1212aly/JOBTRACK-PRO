@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { getDb } from '../db/connection.js';
-import { getUserById } from '../services/authService.js';
+import { getUserAuthRecord } from '../services/authService.js';
 import { AppError } from './errorHandler.js';
 
 /**
@@ -33,11 +33,20 @@ export function requireAuth(req, res, next) {
     }
 
     const db = req.app?.locals?.db || getDb(env.dbPath);
-    const user = getUserById(db, userId);
+    const authRecord = getUserAuthRecord(db, userId);
 
-    if (!user) {
+    if (!authRecord) {
       return next(new AppError(401, 'UNAUTHORIZED', 'User account no longer exists'));
     }
+
+    const tokenVersion = Number(payload?.tv);
+    if (!Number.isInteger(tokenVersion) || tokenVersion < 1 || tokenVersion !== authRecord.tokenVersion) {
+      return next(
+        new AppError(401, 'UNAUTHORIZED', 'Session has expired or been logged out. Please sign in again.')
+      );
+    }
+
+    const user = authRecord.user;
 
     if (user.account_status !== 'active') {
       return next(
@@ -45,6 +54,17 @@ export function requireAuth(req, res, next) {
           403,
           'ACCOUNT_SUSPENDED',
           'Your account has been suspended. Contact an administrator.'
+        )
+      );
+    }
+
+    if (user.email_verified !== true) {
+      return next(
+        new AppError(
+          403,
+          'EMAIL_NOT_VERIFIED',
+          'Email verification is required before accessing this resource.',
+          [{ field: 'email', email: user.email, requiresVerification: true }]
         )
       );
     }

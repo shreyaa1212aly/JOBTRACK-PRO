@@ -84,13 +84,39 @@ function logPass(label) {
   console.log(`[PASS] ${label}`);
 }
 
+function createMockEmailTransport() {
+  const sentEmails = [];
+  return {
+    sentEmails,
+    async sendMail(mailOptions) {
+      const text = String(mailOptions?.text || '');
+      const match = /\b(\d{6})\b/.exec(text);
+      sentEmails.push({
+        to: mailOptions?.to,
+        code: match ? match[1] : null,
+      });
+      return { messageId: `verify-int-${sentEmails.length}` };
+    },
+    getLatestCode(email) {
+      const target = String(email || '').trim().toLowerCase();
+      for (let i = sentEmails.length - 1; i >= 0; i -= 1) {
+        if (String(sentEmails[i].to || '').trim().toLowerCase() === target && sentEmails[i].code) {
+          return sentEmails[i].code;
+        }
+      }
+      return null;
+    },
+  };
+}
+
 let server = null;
 
 try {
   console.log(`Using isolated SQLite database: ${tempDbPath}`);
   console.log(`Using isolated upload directory: ${tempUploadDir}`);
   const db = initDatabase(tempDbPath);
-  const app = createApp({ db, uploadDir: tempUploadDir });
+  const emailTransport = createMockEmailTransport();
+  const app = createApp({ db, uploadDir: tempUploadDir, emailTransport });
 
   server = await new Promise((resolve) => {
     const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
@@ -146,11 +172,22 @@ try {
       },
     });
     assert.equal(regA.status, 201);
+    assert.equal(regA.payload.requiresVerification, true);
     assert.equal(regA.payload.user.email, 'alex@example.com');
     assert.equal(regA.payload.user.password_hash, undefined);
-    assert.ok(typeof regA.payload.token === 'string' && regA.payload.token.length > 10);
-    tokenA = regA.payload.token;
+    assert.equal(regA.payload.token, undefined);
     userAId = regA.payload.user.id;
+
+    const verifyA = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'alex@example.com',
+        code: emailTransport.getLatestCode('alex@example.com'),
+      },
+    });
+    assert.equal(verifyA.status, 200);
+    assert.ok(typeof verifyA.payload.token === 'string' && verifyA.payload.token.length > 10);
+    tokenA = verifyA.payload.token;
 
     const dupReg = await apiRequest(baseUrl, '/api/auth/register', {
       method: 'POST',
@@ -247,6 +284,17 @@ try {
     });
     assert.equal(logoutRes.status, 200);
     assert.equal(logoutRes.payload.message, 'Logged out successfully');
+
+    const postLogoutMe = await apiRequest(baseUrl, '/api/auth/me', { token: tokenA });
+    assert.equal(postLogoutMe.status, 401);
+    assertErrorShape(postLogoutMe.payload, 'UNAUTHORIZED');
+
+    const postLogoutLogin = await apiRequest(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'alex@example.com', password: 'UpdatedPassword456!' },
+    });
+    assert.equal(postLogoutLogin.status, 200);
+    tokenA = postLogoutLogin.payload.token;
 
     logPass('Auth register, 409 conflict, login, /me, profile update, password change & re-login');
   }
@@ -443,7 +491,15 @@ try {
       },
     });
     assert.equal(regB.status, 201);
-    tokenB = regB.payload.token;
+    const verifyB = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'taylor@example.com',
+        code: emailTransport.getLatestCode('taylor@example.com'),
+      },
+    });
+    assert.equal(verifyB.status, 200);
+    tokenB = verifyB.payload.token;
 
     const listB = await apiRequest(baseUrl, '/api/applications', { token: tokenB });
     assert.equal(listB.status, 200);
@@ -627,17 +683,25 @@ try {
         '004_documents',
         '005_recruiter_contacts',
         '006_admin_rbac',
+        '007_email_verification',
+        '008_ai_interview_trainer',
+        '009_interview_trainer_voice_mode',
+        '010_resume_matcher',
+        '011_session_revocation',
       ]);
 
       const repeatRun = runMigrations(upgradeDb);
       assert.equal(repeatRun.applied, false);
       assert.deepEqual(repeatRun.appliedVersions, []);
 
-      const legacyUser = upgradeDb.prepare('SELECT id, email FROM users WHERE id = 1').get();
+      const legacyUser = upgradeDb
+        .prepare('SELECT id, email, email_verified FROM users WHERE id = 1')
+        .get();
       const legacyApp = upgradeDb
         .prepare('SELECT id, company, status FROM job_applications WHERE id = 1')
         .get();
       assert.equal(legacyUser.email, 'legacy@example.com');
+      assert.equal(legacyUser.email_verified, 0);
       assert.equal(legacyApp.company, 'Legacy Corp');
       assert.equal(legacyApp.status, 'Interviewing');
 
@@ -1036,6 +1100,11 @@ try {
         '004_documents',
         '005_recruiter_contacts',
         '006_admin_rbac',
+        '007_email_verification',
+        '008_ai_interview_trainer',
+        '009_interview_trainer_voice_mode',
+        '010_resume_matcher',
+        '011_session_revocation',
       ]);
 
       const repeatResult = runMigrations(phase01Db);
@@ -1568,6 +1637,11 @@ try {
         '004_documents',
         '005_recruiter_contacts',
         '006_admin_rbac',
+        '007_email_verification',
+        '008_ai_interview_trainer',
+        '009_interview_trainer_voice_mode',
+        '010_resume_matcher',
+        '011_session_revocation',
       ]);
 
       const repeatDocMigration = runMigrations(phase012Db);
@@ -2109,7 +2183,15 @@ try {
 
       const crmMigration = runMigrations(phase0123Db);
       assert.equal(crmMigration.applied, true);
-      assert.deepEqual(crmMigration.appliedVersions, ['005_recruiter_contacts', '006_admin_rbac']);
+      assert.deepEqual(crmMigration.appliedVersions, [
+        '005_recruiter_contacts',
+        '006_admin_rbac',
+        '007_email_verification',
+        '008_ai_interview_trainer',
+        '009_interview_trainer_voice_mode',
+        '010_resume_matcher',
+        '011_session_revocation',
+      ]);
 
       const repeatCrmMigration = runMigrations(phase0123Db);
       assert.equal(repeatCrmMigration.applied, false);
@@ -2514,7 +2596,14 @@ try {
 
       const rbacMigration = runMigrations(phase01234Db);
       assert.equal(rbacMigration.applied, true);
-      assert.deepEqual(rbacMigration.appliedVersions, ['006_admin_rbac']);
+      assert.deepEqual(rbacMigration.appliedVersions, [
+        '006_admin_rbac',
+        '007_email_verification',
+        '008_ai_interview_trainer',
+        '009_interview_trainer_voice_mode',
+        '010_resume_matcher',
+        '011_session_revocation',
+      ]);
 
       const repeatRbac = runMigrations(phase01234Db);
       assert.equal(repeatRbac.applied, false);
@@ -2560,7 +2649,15 @@ try {
     assert.equal(spoofReg.status, 201);
     assert.equal(spoofReg.payload.user.role, 'candidate');
     assert.equal(spoofReg.payload.user.account_status, 'active');
-    const spoofCandidateToken = spoofReg.payload.token;
+    const verifySpoof = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'candidate-spoof@example.com',
+        code: emailTransport.getLatestCode('candidate-spoof@example.com'),
+      },
+    });
+    assert.equal(verifySpoof.status, 200);
+    const spoofCandidateToken = verifySpoof.payload.token;
 
     // Candidate cannot access any /api/admin/* endpoint
     for (const check of [
@@ -2763,7 +2860,15 @@ try {
       },
     });
     assert.equal(ownerReg.status, 201);
-    const exportOwnerToken = ownerReg.payload.token;
+    const verifyOwner = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'exports.owner@example.com',
+        code: emailTransport.getLatestCode('exports.owner@example.com'),
+      },
+    });
+    assert.equal(verifyOwner.status, 200);
+    const exportOwnerToken = verifyOwner.payload.token;
 
     const emptyReg = await apiRequest(baseUrl, '/api/auth/register', {
       method: 'POST',
@@ -2775,7 +2880,15 @@ try {
       },
     });
     assert.equal(emptyReg.status, 201);
-    const emptyUserToken = emptyReg.payload.token;
+    const verifyEmpty = await apiRequest(baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: {
+        email: 'exports.empty@example.com',
+        code: emailTransport.getLatestCode('exports.empty@example.com'),
+      },
+    });
+    assert.equal(verifyEmpty.status, 200);
+    const emptyUserToken = verifyEmpty.payload.token;
 
     // Invalid query parameters -> 400 VALIDATION_ERROR
     for (const badRoute of [
